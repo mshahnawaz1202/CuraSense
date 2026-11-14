@@ -34,6 +34,7 @@ import json
 import os
 from dataclasses import asdict, dataclass
 
+import numpy as np
 import torch
 import torch.nn as nn
 
@@ -166,3 +167,30 @@ def load_encoder(path: str, map_location: str = "cpu") -> tuple[TemporalEncoder,
 
 def count_parameters(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+def build_state_window(
+    states: np.ndarray,
+    end_row: int,
+    stay_start_row: int,
+    window: int,
+) -> np.ndarray:
+    """
+    Build the encoder input window for one row (runtime and offline).
+
+    Rows [end_row-window+1 .. end_row] are used.  If the stay has fewer than
+    `window` hours of history, the earliest available state is repeated on the
+    left (edge padding).  The offline pipeline in train_drl.py uses the exact
+    same padding rule, so training-time and runtime inputs match.
+
+    `states` must be normalized with the checkpoint's training statistics.
+    """
+    if window < 1:
+        raise ValueError("window must be >= 1")
+    start = max(int(stay_start_row), int(end_row) - window + 1)
+    window_states = states[start:int(end_row) + 1]
+    missing = window - len(window_states)
+    if missing > 0:
+        pad = np.repeat(window_states[:1], missing, axis=0)
+        window_states = np.concatenate([pad, window_states], axis=0)
+    return np.asarray(window_states, dtype=np.float32)
