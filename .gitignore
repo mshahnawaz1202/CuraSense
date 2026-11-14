@@ -1,2 +1,31 @@
-
+# ----- Data (large, not committed) -----
 data/mimic-iv-3.1/mimic-iv-3.1
+
+# ----- ML artifacts & venv -----
+ML/artifacts/
+ML/venv/
+
+# ----- Backend venv -----
+backend/venv/
+
+# ----- Python -----
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+# ----- Node / Frontend -----
+frontend/node_modules/
+frontend/dist/
+
+# ----- IDE -----
+.vscode/
+.idea/
+
+# ----- OS -----
+Thumbs.db
+.DS_Store
+
+# ----- Guide (author reference, not committed) -----
+Guide.md
+Login_singup.txt
