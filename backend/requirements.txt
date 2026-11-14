@@ -1,3 +1,13 @@
 fastapi
 uvicorn
 psycopg2-binary
+
+# Inference for POST /recommendations (Phase 6 artifact, CPU-only).
+# Windows wheels on PyPI are CPU builds; no CUDA packages are needed.
+torch==2.15.0
+numpy==2.5.4
+
+# Auth (Phase 15): bcrypt hashing + signed session tokens.
+# passlib is deliberately not used: 1.7.4 is unmaintained and breaks on bcrypt>=5.
+bcrypt
+python-jose
