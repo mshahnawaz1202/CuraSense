@@ -1,4 +1,4 @@
-"""Basic safety constraint module (Guide Phase 10).
+"""Basic safety constraint module.
 
 Rule
 ----
@@ -16,7 +16,7 @@ recommendation the discontinuity check has no baseline: ``is_safe`` is true and
 from "nothing to check".
 
 The threshold is read from ``SAFETY_MAX_LEVEL_JUMP`` because the clinically
-validated threshold is still to be confirmed (Guide Phase 10). This is a basic
+validated threshold is still to be confirmed. This is a basic
 discontinuity guard, not a clinically validated constraint set.
 """
 

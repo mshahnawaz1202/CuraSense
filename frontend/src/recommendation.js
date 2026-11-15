@@ -41,7 +41,7 @@ export function confidenceState(recommendation) {
       value: null,
       isOod: false,
       title:
-        "Confidence/OOD (Guide Phase 11) is not implemented in this build, so no score is shown.",
+        "Confidence/OOD is not implemented in this build, so no score is shown.",
     };
   }
   const percent = Math.round(score * 100);

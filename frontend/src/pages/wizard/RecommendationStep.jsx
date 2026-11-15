@@ -123,7 +123,7 @@ function RecommendationBody() {
             <>
               <div className="stat-big stat-big--neutral">Not available</div>
               <p className="stat-caption">
-                Confidence/OOD scoring (Guide Phase 11) is not implemented in
+                Confidence/OOD scoring is not implemented in
                 this build, so no percentage is shown.
               </p>
             </>

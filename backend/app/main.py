@@ -162,7 +162,7 @@ def create_patient_state(payload: PatientStateIn):
 def create_recommendation(payload: RecommendationRequest) -> RecommendationOut:
     """Return the deterministic policy action for a stored state (UC-02 core slice).
 
-    Safety is the basic Guide Phase 10 level-jump check. Its baseline is the
+    Safety is the basic level-jump check. Its baseline is the
     patient's previous stored recommendation because this build has no
     administered-treatment log (see app/safety.py).
     """

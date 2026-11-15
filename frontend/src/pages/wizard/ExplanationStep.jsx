@@ -82,7 +82,7 @@ function ExplanationBody() {
           <Info size={22} aria-hidden="true" />
           <h3>Not implemented yet</h3>
           <p>
-            The SHAP attribution endpoint (Guide Phase 12) is not implemented
+            The SHAP attribution endpoint is not implemented
             yet, so no feature contributions are displayed rather than
             inventing them.
           </p>
