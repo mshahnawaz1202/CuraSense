@@ -11,6 +11,7 @@ or the database is unavailable.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import threading
@@ -37,6 +38,43 @@ def storage_root() -> Path:
 
 def model_version() -> str:
     return os.environ.get("MODEL_VERSION", "latest").strip() or "latest"
+
+
+def artifact_version() -> str | None:
+    """Resolve the version folder the loader would use, without importing torch.
+
+    ``model_version()`` is the *selector* (usually "latest"); this returns the
+    concrete version folder (e.g. ``v0.1.0``) for display in the UI. Returns
+    None when artifacts are absent so ``/health`` stays available.
+    """
+    root = storage_root()
+    configured = model_version()
+    try:
+        if configured == "latest":
+            candidates: list[tuple[str, str]] = []
+            for name in os.listdir(root):
+                path = root / name
+                manifest = path / "manifest.json"
+                if (
+                    name.startswith(".")
+                    or not path.is_dir()
+                    or not manifest.is_file()
+                ):
+                    continue
+                try:
+                    data = json.loads(manifest.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                candidates.append((str(data.get("created_at", "")), name))
+            if not candidates:
+                return None
+            return max(candidates)[1]
+
+        manifest = root / configured / "manifest.json"
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        return str(data.get("version", configured))
+    except (OSError, ValueError):
+        return None
 
 
 def get_bundle():

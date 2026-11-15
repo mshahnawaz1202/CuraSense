@@ -48,13 +48,18 @@ def get_or_create_patient(cur, patient_id: int) -> int:
 
 
 def insert_state(cur, patient_id: int, values: dict[str, Any]) -> int:
-    """Insert one PatientStateRecord and return its state_id."""
+    """Insert one PatientStateRecord and return its state_id.
+
+    ``additional_features`` (the dashboard wizard's bedside context) is stored in
+    the schema's existing JSONB slot; an absent value becomes an empty object so
+    the column's NOT NULL contract is preserved.
+    """
     cur.execute(
         """
         INSERT INTO patient_state_record (
             patient_id, "timestamp", map_value, heart_rate, lactate,
-            urine_output, creatinine
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            urine_output, creatinine, additional_features
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING state_id
         """,
         (
@@ -65,6 +70,7 @@ def insert_state(cur, patient_id: int, values: dict[str, Any]) -> int:
             values["lactate"],
             values["urine_output"],
             values["creatinine"],
+            json.dumps(values.get("additional_features") or {}),
         ),
     )
     return int(cur.fetchone()[0])
@@ -126,7 +132,7 @@ def fetch_recommendation(cur, state_id: int) -> dict[str, Any] | None:
     cur.execute(
         """
         SELECT r.recommendation_id, r.recommended_action_id, r.action_values,
-               a.iv_fluid_level, a.vasopressor_level
+               r.created_at, a.iv_fluid_level, a.vasopressor_level
         FROM treatment_recommendation_record r
         JOIN treatment_action_record a ON a.action_id = r.recommended_action_id
         WHERE r.state_id = %s
@@ -140,8 +146,9 @@ def fetch_recommendation(cur, state_id: int) -> dict[str, Any] | None:
         "recommendation_id": int(row[0]),
         "recommended_action_id": int(row[1]),
         "action_values": row[2],
-        "iv_fluid_level": int(row[3]),
-        "vasopressor_level": int(row[4]),
+        "created_at": row[3],
+        "iv_fluid_level": int(row[4]),
+        "vasopressor_level": int(row[5]),
     }
 
 
@@ -150,18 +157,19 @@ def insert_recommendation(
     state_id: int,
     action_id: int,
     action_values: dict[str, float],
-) -> int:
-    """Persist the recommendation and return its recommendation_id."""
+) -> tuple[int, Any]:
+    """Persist the recommendation; return (recommendation_id, created_at)."""
     cur.execute(
         """
         INSERT INTO treatment_recommendation_record (
             state_id, recommended_action_id, action_values
         ) VALUES (%s, %s, %s)
-        RETURNING recommendation_id
+        RETURNING recommendation_id, created_at
         """,
         (state_id, action_id, json.dumps(action_values)),
     )
-    return int(cur.fetchone()[0])
+    row = cur.fetchone()
+    return int(row[0]), row[1]
 
 
 def fetch_dashboard_stats(cur) -> dict[str, Any]:
@@ -183,3 +191,113 @@ def fetch_dashboard_stats(cur) -> dict[str, Any]:
         "clinicians": int(clinicians),
         "latest_state_at": latest_state_at,
     }
+
+
+# ---------------------------------------------------------------------------
+# Patient list / detail (dashboard + wizard)
+# ---------------------------------------------------------------------------
+# One patient row, its latest state, the most recent non-empty bedside context
+# (additional_features) and its latest recommendation. LATERAL keeps the query
+# correct for patients with no states/recommendations yet.
+_PATIENT_SELECT = """
+    SELECT p.patient_id,
+           p.created_at AS patient_created_at,
+           s.state_id      AS latest_state_id,
+           s."timestamp"   AS latest_state_timestamp,
+           s.map_value, s.heart_rate, s.lactate, s.urine_output, s.creatinine,
+           ctx.additional_features,
+           r.recommendation_id,
+           r.recommended_action_id,
+           r.action_values,
+           r.created_at    AS recommendation_created_at,
+           r.state_id      AS recommendation_state_id,
+           r.state_timestamp AS recommendation_state_timestamp,
+           a.iv_fluid_level,
+           a.vasopressor_level
+    FROM patient p
+    LEFT JOIN LATERAL (
+        SELECT state_id, "timestamp", map_value, heart_rate, lactate,
+               urine_output, creatinine
+        FROM patient_state_record
+        WHERE patient_id = p.patient_id
+        ORDER BY "timestamp" DESC
+        LIMIT 1
+    ) s ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT additional_features
+        FROM patient_state_record
+        WHERE patient_id = p.patient_id
+          AND additional_features <> '{}'::jsonb
+        ORDER BY "timestamp" DESC
+        LIMIT 1
+    ) ctx ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT r2.recommendation_id, r2.recommended_action_id, r2.action_values,
+               r2.created_at, r2.state_id, s2."timestamp" AS state_timestamp
+        FROM treatment_recommendation_record r2
+        JOIN patient_state_record s2 ON s2.state_id = r2.state_id
+        WHERE s2.patient_id = p.patient_id
+        ORDER BY s2."timestamp" DESC
+        LIMIT 1
+    ) r ON TRUE
+    LEFT JOIN treatment_action_record a ON a.action_id = r.recommended_action_id
+"""
+
+
+def _fetch_dicts(cur) -> list[dict[str, Any]]:
+    columns = [description[0] for description in cur.description]
+    return [dict(zip(columns, row)) for row in cur.fetchall()]
+
+
+def list_patients(cur) -> list[dict[str, Any]]:
+    """Every patient with latest state, bedside context and latest recommendation."""
+    cur.execute(_PATIENT_SELECT + " ORDER BY p.created_at DESC, p.patient_id")
+    return _fetch_dicts(cur)
+
+
+def fetch_patient(cur, patient_id: int) -> dict[str, Any] | None:
+    """One patient row in the same shape as ``list_patients``."""
+    cur.execute(_PATIENT_SELECT + " WHERE p.patient_id = %s", (patient_id,))
+    rows = _fetch_dicts(cur)
+    return rows[0] if rows else None
+
+
+def fetch_state_history(
+    cur, patient_id: int, limit: int = 48
+) -> list[dict[str, Any]]:
+    """Most recent states for one patient, oldest first (chart order)."""
+    cur.execute(
+        """
+        SELECT state_id, "timestamp", map_value, heart_rate, lactate,
+               urine_output, creatinine
+        FROM patient_state_record
+        WHERE patient_id = %s
+        ORDER BY "timestamp" DESC
+        LIMIT %s
+        """,
+        (patient_id, limit),
+    )
+    rows = _fetch_dicts(cur)
+    rows.reverse()
+    return rows
+
+
+def fetch_previous_recommendation_levels(
+    cur, patient_id: int, before_timestamp
+) -> tuple[int, int] | None:
+    """Action levels from the patient's earlier-most-recent recommendation."""
+    cur.execute(
+        """
+        SELECT a.iv_fluid_level, a.vasopressor_level
+        FROM treatment_recommendation_record r
+        JOIN patient_state_record s ON s.state_id = r.state_id
+        JOIN treatment_action_record a ON a.action_id = r.recommended_action_id
+        WHERE s.patient_id = %s
+          AND s."timestamp" < %s
+        ORDER BY s."timestamp" DESC
+        LIMIT 1
+        """,
+        (patient_id, before_timestamp),
+    )
+    row = cur.fetchone()
+    return None if row is None else (int(row[0]), int(row[1]))

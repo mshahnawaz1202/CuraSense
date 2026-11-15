@@ -13,6 +13,24 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 # Values outside them are rejected with 422 before they reach the database.
 
 
+class PatientContext(BaseModel):
+    """Bedside metadata captured by the dashboard wizard.
+
+    Persisted in ``patient_state_record.additional_features`` — the schema's
+    existing forward-compatible JSONB slot — so the four core tables and their
+    column definitions stay unchanged.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    bed_number: str = Field(min_length=1, max_length=32)
+    age: int = Field(ge=0, le=120)
+    sex: Literal["Male", "Female", "Other"]
+    weight_kg: float = Field(ge=1.0, le=400.0)
+    sepsis_day: int = Field(ge=0, le=365)
+    hours_post_triage: int = Field(ge=0, le=23)
+
+
 class PatientStateIn(BaseModel):
     """POST /patient-states request body (docs/5. API.md §4.1)."""
 
@@ -25,6 +43,10 @@ class PatientStateIn(BaseModel):
     urine_output: float = Field(ge=0.0, le=2000.0, description="mL/hour")
     creatinine: float = Field(ge=0.1, le=25.0, description="mg/dL")
     timestamp: datetime
+    additional_features: PatientContext | None = Field(
+        default=None,
+        description="Optional bedside context (bed, demographics, sepsis clock).",
+    )
 
     @field_validator("timestamp")
     @classmethod
@@ -55,6 +77,10 @@ class RecommendationOut(BaseModel):
     vasopressor_level: int = Field(ge=0, le=4)
     action_label: str
     action_values: dict[str, float]
+    is_safe: bool
+    flag_reason: str | None = None
+    safety_baseline: Literal["previous_recommendation", "none"]
+    created_at: datetime
     note: str
 
 
@@ -131,3 +157,55 @@ class DashboardStats(BaseModel):
     recommendations: int
     clinicians: int
     latest_state_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------------
+# Patient list / detail (dashboard + wizard)
+# ---------------------------------------------------------------------------
+class PatientOut(BaseModel):
+    patient_id: int
+    bed_number: str | None = None
+    age: int | None = None
+    sex: str | None = None
+    weight_kg: float | None = None
+    sepsis_day: int | None = None
+    hours_post_triage: int | None = None
+    created_at: datetime
+
+
+class StateOut(BaseModel):
+    state_id: int
+    timestamp: datetime
+    map_value: float
+    heart_rate: float
+    lactate: float
+    urine_output: float
+    creatinine: float
+
+
+class RecommendationSummary(BaseModel):
+    recommendation_id: int
+    state_id: int
+    action_label: str
+    iv_fluid_level: int = Field(ge=0, le=4)
+    vasopressor_level: int = Field(ge=0, le=4)
+    is_safe: bool
+    flag_reason: str | None = None
+    safety_baseline: Literal["previous_recommendation", "none"]
+
+
+class PatientListItem(BaseModel):
+    patient: PatientOut
+    latest_state: StateOut | None = None
+    latest_recommendation: RecommendationSummary | None = None
+
+
+class PatientListResponse(BaseModel):
+    patients: list[PatientListItem]
+
+
+class PatientDetailResponse(BaseModel):
+    patient: PatientOut
+    latest_state: StateOut | None = None
+    latest_recommendation: RecommendationOut | None = None
+    history: list[StateOut]

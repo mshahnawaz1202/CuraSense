@@ -21,10 +21,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import model_service, repository
+from . import model_service, repository, safety
 from .auth_routes import router as auth_router
 from .dashboard_routes import router as dashboard_router
 from .db import get_connection, load_env
+from .notes import UNSAFE_NOTE
+from .patients_routes import router as patients_router
 from .schemas import (
     PatientStateCreated,
     PatientStateIn,
@@ -33,13 +35,6 @@ from .schemas import (
 )
 
 logger = logging.getLogger("curasense.api")
-
-#: Shown on every recommendation. The 40% milestone has no safety gate, so the
-#: raw policy output must never be mistaken for validated clinical advice.
-UNSAFE_NOTE = (
-    "This recommendation has not passed safety validation. Safety, confidence, "
-    "and explanation layers are not yet implemented (60%-phase work)."
-)
 
 
 @asynccontextmanager
@@ -71,6 +66,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(dashboard_router)
+app.include_router(patients_router)
 
 
 # ---------------------------------------------------------------------------
@@ -119,7 +115,12 @@ async def validation_exception_handler(_: Request, exc: RequestValidationError) 
 @app.get("/health")
 def health_check():
     """Basic liveness probe — confirms the API is running."""
-    return {"status": "ok", "project": "CuraSense", "phase": 8}
+    return {
+        "status": "ok",
+        "project": "CuraSense",
+        "phase": 8,
+        "model_artifact": model_service.artifact_version(),
+    }
 
 
 @app.post("/patient-states", status_code=201, response_model=PatientStateCreated)
@@ -154,7 +155,12 @@ def create_patient_state(payload: PatientStateIn):
 
 @app.post("/recommendations", response_model=RecommendationOut)
 def create_recommendation(payload: RecommendationRequest) -> RecommendationOut:
-    """Return the deterministic policy action for a stored state (UC-02 core slice)."""
+    """Return the deterministic policy action for a stored state (UC-02 core slice).
+
+    Safety is the basic Guide Phase 10 level-jump check. Its baseline is the
+    patient's previous stored recommendation because this prototype has no
+    administered-treatment log (see app/safety.py).
+    """
     with get_connection() as conn:
         with conn.cursor() as cur:
             state = repository.fetch_state(cur, payload.state_id)
@@ -164,10 +170,18 @@ def create_recommendation(payload: RecommendationRequest) -> RecommendationOut:
                     detail=f"Patient state {payload.state_id} not found",
                 )
 
+            previous = repository.fetch_previous_recommendation_levels(
+                cur, state["patient_id"], state["timestamp"]
+            )
+
             existing = repository.fetch_recommendation(cur, payload.state_id)
             if existing is not None:
                 # One state produces one recommendation; re-posting returns it.
-                return _to_response(existing)
+                safety_result = safety.assess(
+                    (existing["iv_fluid_level"], existing["vasopressor_level"]),
+                    previous,
+                )
+                return _to_response(existing, safety_result)
 
             window = _build_window(cur, state)
 
@@ -176,7 +190,7 @@ def create_recommendation(payload: RecommendationRequest) -> RecommendationOut:
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
-                recommendation_id = repository.insert_recommendation(
+                recommendation_id, created_at = repository.insert_recommendation(
                     cur, payload.state_id, action_id, action_values
                 )
                 levels = repository.fetch_action_levels(cur, action_id)
@@ -185,16 +199,27 @@ def create_recommendation(payload: RecommendationRequest) -> RecommendationOut:
         with get_connection() as conn:
             with conn.cursor() as cur:
                 existing = repository.fetch_recommendation(cur, payload.state_id)
-        if existing is None:
-            raise
-        return _to_response(existing)
+                if existing is None:
+                    raise
+                previous = repository.fetch_previous_recommendation_levels(
+                    cur, state["patient_id"], state["timestamp"]
+                )
+        safety_result = safety.assess(
+            (existing["iv_fluid_level"], existing["vasopressor_level"]), previous
+        )
+        return _to_response(existing, safety_result)
 
+    safety_result = safety.assess(levels, previous)
     return RecommendationOut(
         recommendation_id=recommendation_id,
         iv_fluid_level=levels[0],
         vasopressor_level=levels[1],
         action_label=f"A{action_id}",
         action_values=action_values,
+        is_safe=bool(safety_result["is_safe"]),
+        flag_reason=safety_result["flag_reason"],
+        safety_baseline=safety_result["safety_baseline"],
+        created_at=created_at,
         note=UNSAFE_NOTE,
     )
 
@@ -246,7 +271,9 @@ def _recommend(window: np.ndarray) -> tuple[int, dict[str, float]]:
     return action_id, action_values
 
 
-def _to_response(recommendation: dict) -> RecommendationOut:
+def _to_response(
+    recommendation: dict, safety_result: dict[str, object]
+) -> RecommendationOut:
     return RecommendationOut(
         recommendation_id=recommendation["recommendation_id"],
         iv_fluid_level=recommendation["iv_fluid_level"],
@@ -256,5 +283,9 @@ def _to_response(recommendation: dict) -> RecommendationOut:
             str(key): float(value)
             for key, value in recommendation["action_values"].items()
         },
+        is_safe=bool(safety_result["is_safe"]),
+        flag_reason=safety_result["flag_reason"],
+        safety_baseline=safety_result["safety_baseline"],
+        created_at=recommendation["created_at"],
         note=UNSAFE_NOTE,
     )

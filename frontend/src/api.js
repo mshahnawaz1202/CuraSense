@@ -85,6 +85,18 @@ export function getDashboardStats(token) {
   return request("/dashboard/stats", { token });
 }
 
+export function getPatients(token) {
+  return request("/patients", { token });
+}
+
+export function getPatientDetail(patientId, token) {
+  return request(`/patients/${patientId}`, { token });
+}
+
+export function getHealth() {
+  return request("/health");
+}
+
 // ---------------------------------------------------------------------------
 // Patient states and recommendations
 // (deliberately unauthenticated at this milestone — docs/11)
