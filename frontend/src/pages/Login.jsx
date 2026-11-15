@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import * as api from "../api";
 import { isSessionValid, loadSession, saveSession } from "../auth";
+import Logo from "../components/Logo";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -13,12 +15,14 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const requested =
+    typeof location.state?.from === "string" ? location.state.from : "";
   const from =
-    typeof location.state?.from === "string"
-      ? location.state.from
+    requested && !requested.startsWith("/login") && !requested.startsWith("/signup")
+      ? requested
       : "/dashboard";
 
-  // Already signed in (e.g. the user navigated back to /login).
+  // Already signed in (e.g. the clinician navigated back to /login).
   if (isSessionValid(loadSession())) {
     return <Navigate to={from} replace />;
   }
@@ -38,9 +42,11 @@ export default function Login() {
       });
       saveSession(session.access_token, session.clinician);
       navigate(from, { replace: true });
-    } catch (err) {
+    } catch (failure) {
       setError(
-        err.status === 401 ? "Invalid email or password" : api.errorText(err),
+        failure.status === 401
+          ? "Invalid email or password."
+          : api.errorText(failure),
       );
     } finally {
       setBusy(false);
@@ -49,33 +55,31 @@ export default function Login() {
 
   return (
     <main className="auth-page">
-      <div className="auth-card">
-        <p className="auth-brand">CuraSense</p>
-        <h1 className="auth-title">Clinician sign in</h1>
-        <p className="auth-subtitle">
-          Research prototype — not medical advice.
-        </p>
+      <section className="auth-card">
+        <Logo variant="auth" />
+
+        <h1 className="auth-title">Clinician Log In</h1>
+        <p className="auth-subtitle">Access the CuraSense clinical dashboard.</p>
 
         {location.state?.registered && (
-          <div className="alert alert-success">
-            Account created. Sign in with your new credentials.
-          </div>
+          <p className="auth-note">
+            Account created. Log in with your new credentials.
+          </p>
         )}
         {location.state?.expired && (
-          <div className="alert alert-error">
-            Your session has expired. Please sign in again.
-          </div>
+          <p className="auth-note">Your session has expired. Log in again.</p>
         )}
         {error && (
-          <div className="alert alert-error" role="alert">
+          <p className="inline-error" role="alert">
             {error}
-          </div>
+          </p>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form className="auth-form" onSubmit={handleSubmit}>
           <label className="field">
-            <span>Email</span>
+            <span className="field-label">Email</span>
             <input
+              className="input"
               name="email"
               type="email"
               autoComplete="email"
@@ -86,8 +90,9 @@ export default function Login() {
           </label>
 
           <label className="field">
-            <span>Password</span>
+            <span className="field-label">Password</span>
             <input
+              className="input"
               name="password"
               type="password"
               autoComplete="current-password"
@@ -99,17 +104,18 @@ export default function Login() {
 
           <button
             type="submit"
-            className="button button-primary button-block"
+            className="btn btn-primary btn-block"
             disabled={busy}
           >
-            {busy ? "Signing in…" : "Sign in"}
+            {busy && <Loader2 size={15} className="spin" aria-hidden="true" />}
+            {busy ? "Logging in…" : "Log In"}
           </button>
         </form>
 
         <p className="auth-footer">
-          No account yet? <Link to="/signup">Create one</Link>
+          Don&apos;t have an account? <Link to="/signup">Sign up</Link>
         </p>
-      </div>
+      </section>
     </main>
   );
 }

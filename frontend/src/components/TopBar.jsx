@@ -1,20 +1,35 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Info, LogOut } from "lucide-react";
 import * as api from "../api";
-import { clearSession, displayName, loadSession } from "../auth";
+import { clearSession, loadSession } from "../auth";
+import { displayName, initials } from "../format";
+import { useWizard } from "../wizard/WizardContext";
+import Logo from "./Logo";
+import { ConfidenceBadge, SafetyBadge } from "./StatusBadges";
+
+const STATUS_STEPS = new Set([
+  "/wizard/counterfactual",
+  "/wizard/explanation",
+  "/wizard/simulation",
+]);
 
 export default function TopBar() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { recommendation } = useWizard();
   const [leaving, setLeaving] = useState(false);
   const session = loadSession();
   const clinician = session?.clinician ?? null;
+
+  const showStatus = STATUS_STEPS.has(location.pathname) && Boolean(recommendation);
 
   async function handleLogout() {
     setLeaving(true);
     try {
       if (session?.token) await api.logout(session.token);
     } catch {
-      // Tokens are stateless: even a failed call means "drop it on this client".
+      // Tokens are stateless: a failed call still means drop the client copy.
     } finally {
       clearSession();
       navigate("/login", { replace: true });
@@ -23,22 +38,38 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
-      <Link className="brand" to="/dashboard">
-        CuraSense <small>research prototype</small>
-      </Link>
-      <span className="topbar-spacer" />
-      <div className="topbar-user">
-        <strong>{displayName(clinician)}</strong>
-        <span>{clinician?.email}</span>
+      <Logo variant="topbar" to="/dashboard" />
+
+      <span className="prototype-pill">
+        <Info size={13} aria-hidden="true" />
+        Research Prototype
+      </span>
+
+      <div className="topbar-right">
+        {showStatus && (
+          <div className="topbar-badges">
+            <SafetyBadge recommendation={recommendation} />
+            <ConfidenceBadge recommendation={recommendation} />
+          </div>
+        )}
+
+        <div className="topbar-clinician">
+          <span className="avatar" aria-hidden="true">
+            {initials(clinician)}
+          </span>
+          <span className="clinician-name">{displayName(clinician)}</span>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={handleLogout}
+          disabled={leaving}
+        >
+          <LogOut size={15} aria-hidden="true" />
+          {leaving ? "Signing out…" : "Sign out"}
+        </button>
       </div>
-      <button
-        type="button"
-        className="button button-ghost"
-        onClick={handleLogout}
-        disabled={leaving}
-      >
-        {leaving ? "Signing out…" : "Log out"}
-      </button>
     </header>
   );
 }

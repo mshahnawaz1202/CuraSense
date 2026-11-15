@@ -9,10 +9,9 @@ recommendations from offline clinical data. It combines a MIMIC-IV data
 preparation pipeline, a temporal LSTM encoder, an offline CQL/dueling-DQN
 policy, a FastAPI backend, PostgreSQL persistence, and a React frontend.
 
-> **Research prototype — not medical advice.** Recommendations are raw model
-> outputs. Safety validation, uncertainty/OOD detection, explanations,
-> counterfactual analysis, simulation, and full policy evaluation are not
-> implemented in this milestone.
+> **Research prototype.** Recommendations are raw model outputs. Safety
+> validation, uncertainty/OOD detection, explanations, counterfactual analysis,
+> simulation, and full policy evaluation are not implemented in this milestone.
 
 ## What is included
 

@@ -1,9 +1,9 @@
 """
 CuraSense — FastAPI application entry point.
 
-Research Prototype — not medical advice.
-This is a clinical decision-support prototype for a Final Year Project (FAST-NUCES, 2026).
-It does NOT administer treatment, interact with real patients, or replace physicians.
+Research prototype for a Final Year Project (FAST-NUCES, 2026).
+This is a clinical decision-support prototype. It does NOT administer treatment,
+interact with real patients, or replace physicians.
 
 Phase 8 scope: exactly two endpoints (docs/5. API.md §4). No safety, confidence,
 explanation, counterfactual or simulation logic is implemented yet.
@@ -50,7 +50,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="CuraSense API",
-    description="Research Prototype — not medical advice.",
+    description="Clinical decision-support research prototype.",
     version="0.1.0",
     lifespan=lifespan,
 )

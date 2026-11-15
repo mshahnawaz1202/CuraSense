@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import * as api from "../api";
+import { saveSession } from "../auth";
+import Logo from "../components/Logo";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -18,6 +21,9 @@ export default function Signup() {
   }
 
   function validate() {
+    if (!form.full_name.trim()) {
+      return "Full name is required.";
+    }
     if (form.password.length < 8) {
       return "Password must be at least 8 characters.";
     }
@@ -41,21 +47,34 @@ export default function Signup() {
 
     setError(null);
     setBusy(true);
+    const email = form.email.trim().toLowerCase();
+    let created = false;
+
     try {
       await api.signup({
-        email: form.email.trim(),
+        email,
         password: form.password,
-        full_name: form.full_name.trim() || null,
+        full_name: form.full_name.trim(),
       });
-      navigate("/login", {
-        replace: true,
-        state: { email: form.email.trim().toLowerCase(), registered: true },
-      });
-    } catch (err) {
+      created = true;
+
+      // The signup contract returns the clinician, not a token, so log in to
+      // take the clinician straight to the dashboard as specified.
+      const session = await api.login({ email, password: form.password });
+      saveSession(session.access_token, session.clinician);
+      navigate("/dashboard", { replace: true });
+    } catch (failure) {
+      if (created) {
+        navigate("/login", {
+          replace: true,
+          state: { email, registered: true },
+        });
+        return;
+      }
       setError(
-        err.status === 409
+        failure.status === 409
           ? "An account with this email already exists."
-          : api.errorText(err),
+          : api.errorText(failure),
       );
     } finally {
       setBusy(false);
@@ -64,37 +83,39 @@ export default function Signup() {
 
   return (
     <main className="auth-page">
-      <div className="auth-card">
-        <p className="auth-brand">CuraSense</p>
-        <h1 className="auth-title">Create your account</h1>
+      <section className="auth-card">
+        <Logo variant="auth" />
+
+        <h1 className="auth-title">Create Account</h1>
         <p className="auth-subtitle">
-          Clinician access to the research prototype.
+          Clinician access to the CuraSense dashboard.
         </p>
 
         {error && (
-          <div className="alert alert-error" role="alert">
+          <p className="inline-error" role="alert">
             {error}
-          </div>
+          </p>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form className="auth-form" onSubmit={handleSubmit}>
           <label className="field">
-            <span>
-              Full name <small>(optional)</small>
-            </span>
+            <span className="field-label">Full name</span>
             <input
+              className="input"
               name="full_name"
               type="text"
               autoComplete="name"
               maxLength={255}
               value={form.full_name}
               onChange={handleChange}
+              required
             />
           </label>
 
           <label className="field">
-            <span>Email</span>
+            <span className="field-label">Email</span>
             <input
+              className="input"
               name="email"
               type="email"
               autoComplete="email"
@@ -106,8 +127,9 @@ export default function Signup() {
           </label>
 
           <label className="field">
-            <span>Password</span>
+            <span className="field-label">Password</span>
             <input
+              className="input"
               name="password"
               type="password"
               autoComplete="new-password"
@@ -116,12 +138,13 @@ export default function Signup() {
               onChange={handleChange}
               required
             />
-            <small>At least 8 characters.</small>
+            <span className="field-hint">At least 8 characters.</span>
           </label>
 
           <label className="field">
-            <span>Confirm password</span>
+            <span className="field-label">Confirm password</span>
             <input
+              className="input"
               name="confirm"
               type="password"
               autoComplete="new-password"
@@ -133,17 +156,18 @@ export default function Signup() {
 
           <button
             type="submit"
-            className="button button-primary button-block"
+            className="btn btn-primary btn-block"
             disabled={busy}
           >
-            {busy ? "Creating account…" : "Create account"}
+            {busy && <Loader2 size={15} className="spin" aria-hidden="true" />}
+            {busy ? "Creating account…" : "Create Account"}
           </button>
         </form>
 
         <p className="auth-footer">
-          Already registered? <Link to="/login">Sign in</Link>
+          Already have an account? <Link to="/login">Log in</Link>
         </p>
-      </div>
+      </section>
     </main>
   );
 }
