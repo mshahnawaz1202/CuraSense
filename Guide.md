@@ -1,10 +1,10 @@
-# CuraSense — Vibe Coding Guide (40% Milestone Only)
-### A phase-by-phase prompt playbook for building exactly the 40% scope with an AI coding agent
+# CuraSense — Vibe Coding Guide (40% Milestone)
+### A phase-by-phase prompt playbook for building the 40% scope with an AI coding agent
 
-**Scope note:** This guide covers ONLY the 40% milestone — the raw data → trained model →
-two bare backend endpoints → minimal frontend pipeline, with no login, no safety/confidence/
+**Scope note:** This guide covers the 40% milestone — the raw data → trained model →
+authentication flow → core backend endpoints → frontend pipeline, with no safety/confidence/
 explanation layers, no styled dashboard, no counterfactual/simulation. Everything beyond this
-(auth, the full styled dashboard, the multi-step wizard, counterfactual analysis, simulation,
+(the full safety and analysis layers, the multi-step wizard, counterfactual analysis, simulation,
 WIS evaluation) belongs to later milestones and is deliberately NOT in this document, so this
 guide can't be mistaken for scope it isn't covering. Build those phases from a separate guide
 once 40% is actually done and demonstrated.
@@ -16,11 +16,11 @@ once 40% is actually done and demonstrated.
 1. **Start a fresh agent session** in your repo (`backend/`, `frontend/`, `ML/`, `docs/`).
 2. **Paste the Master Context Prompt (Section 1) first**, every time you start a new session
    or switch agents.
-3. **Work through the phases in Section 4 in order** — there are only 10 (Phase 0 through
-   Phase 9). Do not add anything beyond Phase 9 using this guide.
+3. **Work through the phases in Section 4 in order** — there are 11 (Phase 0 through
+   Phase 10). Do not add anything beyond Phase 10 using this guide.
 4. **Check each phase's Definition of Done** before moving to the next prompt.
 5. **Commit to Git after every phase.**
-6. **If an agent suggests building login, styling, safety checks, or anything past Phase 9**,
+6. **If an agent suggests building safety checks, analysis layers, or anything past Phase 10**,
    stop it — that's out of scope for this guide and this milestone.
 
 ---
@@ -36,17 +36,17 @@ physicians.
 
 RIGHT NOW WE ARE BUILDING ONLY THE 40% MILESTONE. This means:
 - A trained baseline temporal model + DRL policy, from real MIMIC-IV data
-- Exactly 4 database tables: Patient, PatientStateRecord, TreatmentActionRecord,
-  TreatmentRecommendationRecord
-- Exactly 2 backend endpoints: POST /patient-states, POST /recommendations
-- A bare, unstyled frontend form — no colors, no design system, no dashboard layout
+- Five database tables, including the clinicians table for authentication
+- Authentication endpoints: POST /auth/signup, POST /auth/login, POST /auth/logout
+- Core endpoints: POST /patient-states and POST /recommendations
+- A frontend with clinician signup, login, logout, and the recommendation workflow
 - The recommendation endpoint returns the RAW model output with NO safety check, NO
   confidence score, NO explanation — just the recommended action plus a visible disclaimer
   note that it hasn't been validated
 
-DO NOT build, even partially or as a stub: login/signup/auth, any styled dashboard, safety
-validation, confidence/OOD detection, SHAP explanation, counterfactual analysis, simulation,
-or WIS evaluation. All of that is explicitly out of scope for this milestone and belongs to a
+DO NOT build, even partially or as a stub: safety validation, confidence/OOD detection, SHAP
+explanation, counterfactual analysis, simulation, or WIS evaluation. All of that is explicitly
+out of scope for this milestone and belongs to a
 later phase with its own separate guide. If you think one of these would be easy to add "while
 you're in there," don't — flag it to me instead.
 
@@ -59,14 +59,14 @@ retrains models or reprocesses the full historical dataset.
 
 REPO STRUCTURE:
   backend/   — FastAPI app
-  frontend/  — React app (Vite)
+  frontend/  — React app (Vite), including authentication and recommendation workflow
   ML/        — data_prep/, models/, notebooks/, artifacts/ (gitignored except final model
                artifacts, which get pushed deliberately for teammates)
   docs/      — full project documentation (don't contradict it, but only build what's in scope
                above regardless of what docs/ describes for later milestones)
 
 CRITICAL RULES:
-1. Never build anything beyond the 10 phases listed in this guide's Phase Map.
+1. Never build anything beyond the 11 phases listed in this guide's Phase Map.
 2. Preprocessing used at training time and at runtime must be IDENTICAL logic.
 3. Model artifacts are versioned and must never be silently overwritten.
 4. PostgreSQL stores application data only — trained model weights live in separate Model
@@ -132,7 +132,7 @@ a big table unfiltered.
 
 ---
 
-## 3. The Phase Map (all 10 phases are 40%-milestone scope — nothing more)
+## 3. The Phase Map (all 11 phases are 40%-milestone scope — nothing more)
 
 | Phase | Name |
 |---|---|
@@ -143,9 +143,10 @@ a big table unfiltered.
 | 4 | Baseline temporal model training |
 | 5 | Reward engineering + baseline DRL training |
 | 6 | Model storage & versioning |
-| 7 | Core database schema (4 tables) |
-| 8 | Backend: patient-state + raw recommendation endpoints |
-| 9 | Minimal frontend (bare form + raw result) |
+| 7 | Core database schema + clinicians table |
+| 8 | Backend: authentication, patient-state, and raw recommendation endpoints |
+| 9 | Frontend authentication and recommendation workflow |
+| 10 | Integration testing and 40% demonstration |
 
 ---
 
@@ -257,55 +258,71 @@ version fails/warns instead of overwriting; the loader successfully reloads both
 
 ---
 
-### Phase 7 — Core Database Schema (4 tables)
+### Phase 7 — Core Database Schema and Clinician Accounts
 **Prompt:**
 ```
-In backend/, set up PostgreSQL access and create exactly these 4 tables: Patient,
-PatientStateRecord, TreatmentActionRecord, TreatmentRecommendationRecord (see docs/
-4. DATABASE.md for exact fields). Do not create any other tables — no auth tables, no safety/
-uncertainty/explanation tables, nothing beyond these 4.
+In backend/, set up PostgreSQL access and create the five 40%-scope tables: Patient,
+PatientStateRecord, TreatmentActionRecord, TreatmentRecommendationRecord, and clinicians
+(see docs/4. DATABASE.md for exact fields). Do not create the deferred safety, uncertainty,
+explanation, counterfactual, simulation, or evaluation tables.
 ```
-**Definition of Done:** All 4 tables exist with correct columns/FKs; manual insert/read tests
-succeed for each.
+**Definition of Done:** All five tables exist with correct columns/FKs; manual insert/read
+tests succeed, and clinician passwords are stored only as bcrypt hashes.
 
 ---
 
-### Phase 8 — Backend: Two Core Endpoints
+### Phase 8 — Backend: Authentication and Core Endpoints
 **Prompt:**
 ```
-Implement exactly two endpoints, per docs/5. API.md:
+Implement the authentication and core endpoints, per docs/5. API.md:
+POST /auth/signup — creates a clinician account with a bcrypt password hash.
+POST /auth/login — verifies credentials and returns a bearer JWT.
+POST /auth/logout — acknowledges logout; the client clears the stateless token.
 POST /patient-states — validates and stores a patient state, returns state_id (201) or
 validation errors (422).
 POST /recommendations — loads the Phase 6 model artifact, runs inference for a given state_id,
 returns the top-value action as IV-fluid level + vasopressor level + action_values, and
 includes a visible "note" field stating this has NOT passed safety validation. Return 404 for
-an unknown state_id. Do not add any other endpoints, and do not add any safety, confidence, or
-explanation logic — that's out of scope for this milestone.
+an unknown state_id. Do not add safety, confidence, or explanation logic — those are out of
+scope for this milestone.
 ```
-**Definition of Done:** Both endpoints work on real stored data; 422 and 404 paths verified;
-the recommendation response includes the disclaimer note.
+**Definition of Done:** Authentication and both core endpoints work on real stored data; signup,
+login, logout, 422, and 404 paths are verified; the recommendation response includes the
+disclaimer note.
 
 ---
 
-### Phase 9 — Minimal Frontend
+### Phase 9 — Frontend Authentication and Recommendation Workflow
 **Prompt:**
 ```
-Build a single, unstyled React page: a form for patient measurements (MAP, heart rate,
-lactate, urine output, creatinine), a submit button calling POST /patient-states, then a "Get
-Recommendation" button calling POST /recommendations, displaying the raw IV-fluid/vasopressor
-levels plus the disclaimer note. No colors, no design system, no layout polish — plain HTML
-form elements are fine. Function over form for this milestone.
+Build the React authentication and recommendation workflow. Add signup and login forms that
+call POST /auth/signup and POST /auth/login, retain the returned bearer token for the current
+session, and add a logout control that calls POST /auth/logout and clears the local session.
+The signed-in workflow must let the clinician submit patient measurements and request a raw
+recommendation, displaying the disclaimer note. Do not add safety, confidence, explanation,
+counterfactual, simulation, or WIS features.
 ```
-**Definition of Done:** You can submit a patient and see a real recommendation returned live
-in the browser, end to end, across multiple sample patients.
+**Definition of Done:** A clinician can sign up, log in, use the recommendation workflow,
+log out, and see a real recommendation returned live in the browser.
+
+---
+
+### Phase 10 — Integration Testing and Demonstration
+**Prompt:**
+```
+Run the authentication, patient-state, recommendation, model-loading, and persistence checks.
+Demonstrate signup, login, authenticated use of the frontend, logout, and recommendations
+for multiple sample patients. Record only results that were actually executed.
+```
+**Definition of Done:** The authentication flow and the end-to-end recommendation workflow
+are demonstrated successfully, with known deferred safety and analysis features clearly labelled.
 
 ---
 
 ## 5. Golden Rules
 
-- **This guide stops at Phase 9.** If you need login, styling, safety/confidence/explanation,
-  counterfactual, simulation, or evaluation — that's a different guide for a different
-  milestone, not an extension of this one.
+- **This guide stops at Phase 10.** Safety/confidence/explanation, counterfactual, simulation,
+  or evaluation are different guide topics for later milestones, not extensions of this one.
 - **Never build ahead of the current phase.**
 - **Never fake a result to make a demo look more finished** — an honest "not yet validated"
   note is always better than a fabricated check.
@@ -313,4 +330,4 @@ in the browser, end to end, across multiple sample patients.
 - **Cross-check against `docs/`** before accepting agent output that deviates from
   the written schema/API spec.
 - **If the agent proposes a new technology or scope item**, stop and confirm it's actually
-  part of these 10 phases before accepting it.
+  part of these 11 phases before accepting it.
