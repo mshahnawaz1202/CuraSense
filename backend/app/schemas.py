@@ -23,6 +23,7 @@ class PatientContext(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    full_name: str | None = Field(default=None, max_length=120)
     bed_number: str = Field(min_length=1, max_length=32)
     age: int = Field(ge=0, le=120)
     sex: Literal["Male", "Female", "Other"]
@@ -164,6 +165,7 @@ class DashboardStats(BaseModel):
 # ---------------------------------------------------------------------------
 class PatientOut(BaseModel):
     patient_id: int
+    full_name: str | None = None
     bed_number: str | None = None
     age: int | None = None
     sex: str | None = None

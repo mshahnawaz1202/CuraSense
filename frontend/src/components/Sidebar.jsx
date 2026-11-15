@@ -4,7 +4,7 @@ import { useModelInfo } from "../modelInfo";
 import SidebarPatientStats from "./SidebarPatientStats";
 import WizardStepper from "./WizardStepper";
 
-export default function Sidebar({ open = false }) {
+export default function Sidebar({ open = false, onNavigate }) {
   const { version } = useModelInfo();
   const location = useLocation();
   const inWizard = location.pathname.startsWith("/wizard");
@@ -15,6 +15,7 @@ export default function Sidebar({ open = false }) {
       <nav aria-label="Primary">
         <NavLink
           to="/dashboard"
+          onClick={onNavigate}
           className={({ isActive }) =>
             `nav-item${isActive ? " nav-item--active" : ""}`
           }
@@ -26,7 +27,7 @@ export default function Sidebar({ open = false }) {
 
       <div className="sidebar-workflow">
         <p className="sidebar-label sidebar-label--workflow">Patient Workflow</p>
-        <WizardStepper />
+        <WizardStepper onNavigate={onNavigate} />
       </div>
 
       {inWizard && <SidebarPatientStats />}

@@ -195,11 +195,18 @@
   cursor: default;
 }
 
-.sidebar-patient-id {
+.sidebar-patient-name {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  color: rgba(247, 248, 250, 0.92);
+  color: var(--canvas);
+  overflow-wrap: anywhere;
+}
+
+.sidebar-patient-id {
+  margin-top: 2px;
+  font-size: 11px;
+  color: rgba(247, 248, 250, 0.6);
   overflow-wrap: anywhere;
 }
 
@@ -927,7 +934,7 @@
 }
 
 .wizard-step--future {
-  opacity: 0.46;
+  opacity: 1;
 }
 
 .wizard-step--current {

@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import * as api from "../api";
 import { ModelInfoContext } from "../modelInfo";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 
 export default function AppShell() {
-  const location = useLocation();
   const [model, setModel] = useState({ version: null, phase: null });
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -33,15 +32,10 @@ export default function AppShell() {
     };
   }, []);
 
-  // Navigating (dashboard link or a completed wizard step) closes the drawer.
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [location.pathname]);
-
   return (
     <ModelInfoContext.Provider value={model}>
       <div className="app-shell">
-        <Sidebar open={menuOpen} />
+        <Sidebar open={menuOpen} onNavigate={() => setMenuOpen(false)} />
         {menuOpen && (
           <button
             type="button"

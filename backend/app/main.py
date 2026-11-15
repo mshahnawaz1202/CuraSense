@@ -129,7 +129,12 @@ def create_patient_state(payload: PatientStateIn):
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
-                patient_id = repository.get_or_create_patient(cur, payload.patient_id)
+                context = payload.additional_features
+                patient_id = repository.get_or_create_patient(
+                    cur,
+                    payload.patient_id,
+                    context.full_name if context else None,
+                )
                 state_id = repository.insert_state(cur, patient_id, payload.model_dump())
     except psycopg2.errors.UniqueViolation as exc:
         if exc.diag.constraint_name != "patient_state_record_patient_timestamp_key":

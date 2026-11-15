@@ -168,6 +168,7 @@ export default function PatientDashboard() {
             <table className="data-table">
               <thead>
                 <tr>
+                  <th>Patient</th>
                   <th>Bed</th>
                   <th>MRN</th>
                   <th>Demographics</th>
@@ -183,8 +184,9 @@ export default function PatientDashboard() {
                   return (
                     <tr key={patient.patient_id}>
                       <td className="cell-strong">
-                        {patient.bed_number ?? "—"}
+                        {patient.full_name ?? "Unnamed patient"}
                       </td>
+                      <td>{patient.bed_number ?? "—"}</td>
                       <td className="cell-strong">#{patient.patient_id}</td>
                       <td>{demographic(patient)}</td>
                       <td className="cell-muted">{sepsisCell(patient)}</td>

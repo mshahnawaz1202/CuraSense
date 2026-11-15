@@ -19,7 +19,7 @@ const WIZARD_STEPS = [
   { number: 6, label: "Simulation", icon: TrendingUp, path: "/wizard/simulation" },
 ];
 
-export default function WizardStepper() {
+export default function WizardStepper({ onNavigate }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { completed } = useWizard();
@@ -34,13 +34,12 @@ export default function WizardStepper() {
           location.pathname === step.path ||
           (step.number === 1 && location.pathname === "/wizard/confirm");
         const done = completed.includes(step.number);
-        const clickable = done;
         const Icon = step.icon;
         const classes = [
           "wizard-step",
           current ? "wizard-step--current" : "",
           done ? "wizard-step--done" : "",
-          clickable ? "wizard-step--clickable" : "",
+          "wizard-step--clickable",
           !current && !done ? "wizard-step--future" : "",
         ]
           .filter(Boolean)
@@ -52,17 +51,11 @@ export default function WizardStepper() {
             key={step.number}
             className={classes}
             onClick={() => {
-              if (clickable) navigate(step.path);
+              navigate(step.path);
+              onNavigate?.();
             }}
-            disabled={!clickable}
             aria-current={current ? "step" : undefined}
-            title={
-              clickable
-                ? `Go to ${step.label}`
-                : current
-                  ? "Current step"
-                  : "Complete the earlier steps first"
-            }
+            title={`Go to ${step.label}`}
           >
             <span className="step-circle">
               {done ? (

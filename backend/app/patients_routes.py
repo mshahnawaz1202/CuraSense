@@ -33,6 +33,7 @@ def _patient_out(row: dict[str, Any]) -> PatientOut:
     weight = context.get("weight_kg")
     return PatientOut(
         patient_id=int(row["patient_id"]),
+        full_name=row.get("full_name"),
         bed_number=context.get("bed_number"),
         age=context.get("age"),
         sex=context.get("sex"),

@@ -27,6 +27,7 @@ export default function SidebarPatientStats() {
     detailError,
   } = useWizard();
 
+  const patientName = first(patient?.full_name, draft.full_name);
   const bed = first(patient?.bed_number, draft.bed_number);
   const mimicId = first(patient?.patient_id, draft.patient_id);
   const age = first(patient?.age, draft.age);
@@ -78,6 +79,9 @@ export default function SidebarPatientStats() {
         </button>
       </div>
 
+      <p className="sidebar-patient-name">
+        {patientName ?? "Unnamed patient"}
+      </p>
       <p className="sidebar-patient-id">
         Bed {bed ?? "—"} · ICU (MIMIC #{mimicId ?? "—"})
       </p>

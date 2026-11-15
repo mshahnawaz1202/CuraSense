@@ -7,6 +7,14 @@
 
 export const PATIENT_FIELDS = [
   {
+    name: "full_name",
+    label: "Patient name",
+    type: "text",
+    placeholder: "e.g. Ali Hassan",
+    maxLength: 120,
+    autoComplete: "name",
+  },
+  {
     name: "bed_number",
     label: "Bed number",
     type: "text",
@@ -202,6 +210,7 @@ export function toStatePayload(draft, timestamp) {
     creatinine: Number(draft.creatinine),
     timestamp,
     additional_features: {
+      full_name: draft.full_name.trim(),
       bed_number: draft.bed_number.trim(),
       age: Number(draft.age),
       sex: draft.sex,
@@ -222,6 +231,7 @@ export function prefillDraft(source) {
   const state = source.latest_state ?? source.latestState ?? null;
 
   const values = {
+    full_name: patient.full_name,
     bed_number: patient.bed_number,
     patient_id: patient.patient_id,
     age: patient.age,
