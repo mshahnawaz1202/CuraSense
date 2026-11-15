@@ -289,6 +289,26 @@
 }
 
 /* ---------------------------------------------------------------- top bar */
+.menu-button {
+  display: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-slate);
+}
+
+.menu-button:hover {
+  background: color-mix(in srgb, var(--ink-slate) 6%, transparent);
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
 .topbar {
   position: sticky;
   top: 0;
@@ -308,7 +328,7 @@
   margin-left: auto;
 }
 
-.prototype-pill {
+.mode-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1190,7 +1210,7 @@
 
 /* --------------------------------------------------------------- responsive */
 @media (max-width: 1120px) {
-  .prototype-pill {
+  .mode-pill {
     display: none;
   }
 
@@ -1202,31 +1222,37 @@
 
 @media (max-width: 900px) {
   .sidebar {
-    width: 76px;
-    flex-basis: 76px;
-    padding: 18px 10px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 40;
+    width: 264px;
+    flex-basis: 264px;
+    height: 100dvh;
+    padding: 22px 16px;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 0 0 0 rgba(18, 24, 38, 0);
   }
 
-  .sidebar-label,
-  .nav-label,
-  .evidence-card,
-  .sidebar-patient,
-  .step-label {
-    display: none;
+  .sidebar--open {
+    transform: translateX(0);
+    box-shadow: 12px 0 32px rgba(18, 24, 38, 0.28);
   }
 
-  .nav-item {
-    justify-content: center;
-    padding: 12px 0;
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    padding: 0;
+    border: 0;
+    background: rgba(18, 24, 38, 0.42);
   }
 
-  .sidebar-workflow {
-    margin-top: 14px;
-  }
-
-  .wizard-step {
-    justify-content: center;
-    padding: 7px 0;
+  .menu-button {
+    display: grid;
+    flex: 0 0 auto;
   }
 
   .app-content {

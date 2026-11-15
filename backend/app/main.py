@@ -1,9 +1,9 @@
 """
 CuraSense — FastAPI application entry point.
 
-Research prototype for a Final Year Project (FAST-NUCES, 2026).
-This is a clinical decision-support prototype. It does NOT administer treatment,
-interact with real patients, or replace physicians.
+Clinical decision-support system for a Final Year Project (FAST-NUCES, 2026).
+It does NOT administer treatment, interact with real patients, or replace
+physicians.
 
 Phase 8 scope: exactly two endpoints (docs/5. API.md §4). No safety, confidence,
 explanation, counterfactual or simulation logic is implemented yet.
@@ -50,7 +50,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="CuraSense API",
-    description="Clinical decision-support research prototype.",
+    description="Clinical decision-support API.",
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -158,7 +158,7 @@ def create_recommendation(payload: RecommendationRequest) -> RecommendationOut:
     """Return the deterministic policy action for a stored state (UC-02 core slice).
 
     Safety is the basic Guide Phase 10 level-jump check. Its baseline is the
-    patient's previous stored recommendation because this prototype has no
+    patient's previous stored recommendation because this build has no
     administered-treatment log (see app/safety.py).
     """
     with get_connection() as conn:

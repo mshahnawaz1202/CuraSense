@@ -59,6 +59,14 @@ function ExplanationBody() {
         </>
       }
     >
+      <div className="banner" role="status">
+        <Info size={16} aria-hidden="true" />
+        <span>
+          <strong>Not implemented yet.</strong> Feature attribution requires the
+          SHAP explanation service, which this build does not include.
+        </span>
+      </div>
+
       <section className="card">
         <div className="card-head">
           <div>
@@ -72,11 +80,11 @@ function ExplanationBody() {
 
         <div className="placeholder-panel">
           <Info size={22} aria-hidden="true" />
-          <h3>Explanation layer not available in this build</h3>
+          <h3>Not implemented yet</h3>
           <p>
-            The SHAP attribution endpoint (Guide Phase 12) is not implemented,
-            so no feature contributions are displayed rather than inventing
-            them.
+            The SHAP attribution endpoint (Guide Phase 12) is not implemented
+            yet, so no feature contributions are displayed rather than
+            inventing them.
           </p>
         </div>
       </section>

@@ -48,9 +48,9 @@ export default function TopBar({ onOpenMenu }) {
       </button>
       <Logo variant="topbar" to="/dashboard" />
 
-      <span className="prototype-pill">
+      <span className="mode-pill">
         <Info size={13} aria-hidden="true" />
-        Research Prototype
+        Clinical Decision Support
       </span>
 
       <div className="topbar-right">

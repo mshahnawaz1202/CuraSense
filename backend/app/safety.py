@@ -7,7 +7,7 @@ A recommendation is flagged when either drug level moves by more than
 
 Baseline
 --------
-This prototype does not record administered treatments (the
+This build does not record administered treatments (the
 ``treatment_action_record`` table is the fixed action space, not an
 administration log), so the previous level is taken from the patient's most
 recent *stored recommendation* for an earlier state. When there is no earlier

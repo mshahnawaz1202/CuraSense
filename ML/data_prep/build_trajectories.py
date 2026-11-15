@@ -161,8 +161,8 @@ MAX_HOURLY_CRYSTALLOID_ML = 5_000.0
 
 # --- Vasopressors (inputevents) -------------------------------------------
 # Values are norepinephrine-equivalent conversion factors, applied to the
-# charted rate.  These are documented approximations for a research prototype,
-# not a validated clinical dosing protocol.
+# charted rate.  These are documented approximations for this build, not a
+# validated clinical dosing protocol.
 #   mcg/kg/min -> NE-equivalent mcg/kg/min
 #   units/hour -> units/min * 2.5 (e.g. 0.03 units/min ~= 0.075 mcg/kg/min)
 VASOPRESSOR_FACTORS = {

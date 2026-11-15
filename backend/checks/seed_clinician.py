@@ -24,8 +24,8 @@ if str(BACKEND_DIR) not in sys.path:
 from app.db import get_connection, load_env  # noqa: E402
 from app.security import BCRYPT_MAX_BYTES, hash_password  # noqa: E402
 
-DEFAULT_EMAIL = "clinician@curasense.local"
-DEFAULT_PASSWORD = "CuraSense#2026"
+DEFAULT_EMAIL = "clinician@curasense.com"
+DEFAULT_PASSWORD = "clinician#2712"
 DEFAULT_NAME = "M.Shah Nawaz"
 
 

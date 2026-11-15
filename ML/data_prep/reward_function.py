@@ -172,8 +172,8 @@ def reward_metadata(config: Mapping[str, float] | None = None) -> dict:
             "vasopressor_level": "0-4 NE-equivalent bin",
         },
         "note": (
-            "Hand-set shaping confirmed with the project owner; a research "
-            "prototype reward, not a validated clinical utility function."
+            "Hand-set shaping confirmed with the project owner; a heuristic "
+            "reward, not a validated clinical utility function."
         ),
     }
 

@@ -28,8 +28,8 @@ once 40% is actually done and demonstrated.
 ## 1. Master Context Prompt (paste this first, every session)
 
 ```
-You are working on CuraSense, a Final Year Project (FAST-NUCES, 2026): a research-oriented
-clinical decision-support PROTOTYPE that recommends IV-fluid and vasopressor treatment levels
+You are working on CuraSense, a Final Year Project (FAST-NUCES, 2026): a
+clinical decision-support system that recommends IV-fluid and vasopressor treatment levels
 for ICU sepsis patients, using Offline Deep Reinforcement Learning trained entirely on historical
 MIMIC-III/IV data. It does NOT administer treatment, interact with real patients, or replace
 physicians.

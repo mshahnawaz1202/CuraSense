@@ -10,8 +10,8 @@ screen, or seed a local demo account with the command below.
 | Field | Value |
 |---|---|
 | Full name | M.Shah Nawaz |
-| Email | `clinician@curasense.local` |
-| Password | `CuraSense#2026` |
+| Email | `clinician@curasense.com` |
+| Password | `clinician#2712` |
 
 Create or reset it against the database configured in `backend/.env`:
 
@@ -46,8 +46,8 @@ POST /auth/signup
 Content-Type: application/json
 
 {
-  "email": "clinician@curasense.local",
-  "password": "CuraSense#2026",
+  "email": "clinician@curasense.com",
+  "password": "clinician#2712",
   "full_name": "M.Shah Nawaz"
 }
 ```
@@ -57,8 +57,8 @@ POST /auth/login
 Content-Type: application/json
 
 {
-  "email": "clinician@curasense.local",
-  "password": "CuraSense#2026"
+  "email": "clinician@curasense.com",
+  "password": "clinician#2712"
 }
 ```
 

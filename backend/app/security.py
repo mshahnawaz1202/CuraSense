@@ -69,7 +69,7 @@ def token_ttl_minutes() -> int:
 def jwt_secret() -> str:
     """Signing key from JWT_SECRET, else a per-process random key.
 
-    An ephemeral key keeps the prototype usable without configuration while
+    An ephemeral key keeps the application usable without configuration while
     never shipping a hard-coded secret; all tokens simply die with the process.
     """
     global _secret
