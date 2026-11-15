@@ -9,7 +9,23 @@ recommendations from offline clinical data. It combines a MIMIC-IV data
 preparation pipeline, a temporal LSTM encoder, an offline CQL/dueling-DQN
 policy, a FastAPI backend, PostgreSQL persistence, and a React frontend.
 
-## What is included!
+<<<<<<< HEAD
+<<<<<<< HEAD
+<<<<<<< HEAD
+## What is included
+=======
+> **Research prototype — not medical advice.** Recommendations are raw model
+> outputs. Safety validation, uncertainty/OOD detection, explanations,
+> counterfactual analysis, simulation, and full policy evaluation are not
+> implemented in this milestone.
+
+=======
+>>>>>>> 7d52159 (Remove Guide.md from .gitignore and add it to the repository; update README.md to clarify project status and limitations)
+## What is included
+>>>>>>> 9165f4d (Update README.md to enhance project documentation and clarify setup instructions)
+=======
+## What is included
+>>>>>>> f946e51 (Your commit message)
 
 - MIMIC-IV sanity checking and ICD-code-based sepsis cohort selection.
 - Leakage-safe hourly state and treatment-trajectory construction.

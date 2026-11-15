@@ -2,9 +2,9 @@
 data/mimic-iv-3.1/mimic-iv-3.1
 
 # ----- ML artifacts & venv -----
-ML/artifacts/
-ML/venv/
 
+ML/venv/
+ML/artifacts/
 # ----- Backend venv -----
 backend/venv/
 
@@ -27,5 +27,4 @@ Thumbs.db
 .DS_Store
 
 # ----- Guide (author reference, not committed) -----
-Guide.md
 Login_singup.txt
