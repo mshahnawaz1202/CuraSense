@@ -129,6 +129,9 @@ explicit version such as `v0.1.0` when a specific artifact is required.
 
 ## Database setup
 
+For the complete PostgreSQL installation, migration, integration, backup, and
+troubleshooting guide, see [docs/DB_SETUP.md](docs/DB_SETUP.md).
+
 Start PostgreSQL, then apply the idempotent migrations from the repository
 root:
 
