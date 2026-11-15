@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import * as api from "../api";
 import { ModelInfoContext } from "../modelInfo";
-import PatientContextBar from "./PatientContextBar";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 
 export default function AppShell() {
   const location = useLocation();
   const [model, setModel] = useState({ version: null, phase: null });
-  const inWizard = location.pathname.startsWith("/wizard");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,17 +33,25 @@ export default function AppShell() {
     };
   }, []);
 
-  // The context bar is a per-patient strip: hidden on the dashboard list and
-  // shown on every wizard step (including while a patient is being added).
-  const showContext = inWizard;
+  // Navigating (dashboard link or a completed wizard step) closes the drawer.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
 
   return (
     <ModelInfoContext.Provider value={model}>
       <div className="app-shell">
-        <Sidebar />
+        <Sidebar open={menuOpen} />
+        {menuOpen && (
+          <button
+            type="button"
+            className="sidebar-backdrop"
+            aria-label="Close navigation"
+            onClick={() => setMenuOpen(false)}
+          />
+        )}
         <div className="app-main">
-          <TopBar />
-          {showContext && <PatientContextBar />}
+          <TopBar onOpenMenu={() => setMenuOpen(true)} />
           <main className="app-content">
             <Outlet />
           </main>

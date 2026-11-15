@@ -1,12 +1,16 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { FileText, LayoutGrid } from "lucide-react";
 import { useModelInfo } from "../modelInfo";
+import SidebarPatientStats from "./SidebarPatientStats";
+import WizardStepper from "./WizardStepper";
 
-export default function Sidebar() {
+export default function Sidebar({ open = false }) {
   const { version } = useModelInfo();
+  const location = useLocation();
+  const inWizard = location.pathname.startsWith("/wizard");
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${open ? " sidebar--open" : ""}`}>
       <p className="sidebar-label">Clinical Navigation</p>
       <nav aria-label="Primary">
         <NavLink
@@ -19,6 +23,13 @@ export default function Sidebar() {
           <span className="nav-label">Patient Dashboard</span>
         </NavLink>
       </nav>
+
+      <div className="sidebar-workflow">
+        <p className="sidebar-label sidebar-label--workflow">Patient Workflow</p>
+        <WizardStepper />
+      </div>
+
+      {inWizard && <SidebarPatientStats />}
 
       <div className="sidebar-spacer" />
 

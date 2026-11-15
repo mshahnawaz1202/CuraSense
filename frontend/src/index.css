@@ -18,6 +18,7 @@
   line-height: 1.5;
   color: var(--ink-slate);
   background: var(--canvas);
+  color-scheme: only light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

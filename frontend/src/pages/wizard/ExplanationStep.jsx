@@ -67,7 +67,7 @@ function ExplanationBody() {
               Attribution of the selected action to the input features.
             </p>
           </div>
-          <span className="tag">SHAP Attribute</span>
+          <span className="tag">SHAP Attribution</span>
         </div>
 
         <div className="placeholder-panel">

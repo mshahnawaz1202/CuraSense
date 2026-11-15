@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Info, LogOut } from "lucide-react";
+import { Info, LogOut, Menu } from "lucide-react";
 import * as api from "../api";
 import { clearSession, loadSession } from "../auth";
 import { displayName, initials } from "../format";
@@ -14,7 +14,7 @@ const STATUS_STEPS = new Set([
   "/wizard/simulation",
 ]);
 
-export default function TopBar() {
+export default function TopBar({ onOpenMenu }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { recommendation } = useWizard();
@@ -38,6 +38,14 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
+      <button
+        type="button"
+        className="menu-button"
+        onClick={onOpenMenu}
+        aria-label="Open navigation"
+      >
+        <Menu size={19} aria-hidden="true" />
+      </button>
       <Logo variant="topbar" to="/dashboard" />
 
       <span className="prototype-pill">

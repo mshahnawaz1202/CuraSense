@@ -68,7 +68,11 @@ export default function AddPatientStep() {
   }
 
   function errorFor(name) {
-    return touched[name] ? draftErrors[name] : undefined;
+    const message = draftErrors[name];
+    if (!message) return undefined;
+    if (touched[name]) return message;
+    // Out-of-range values surface immediately; "required" waits for blur.
+    return String(draft[name] ?? "").trim() ? message : undefined;
   }
 
   function handleNext() {
