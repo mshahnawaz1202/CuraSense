@@ -29,3 +29,5 @@ Thumbs.db
 # ----- Guide (author reference, not committed) -----
 Login_singup.txt
 backend/.env
+
+CREDENTIALS.md
