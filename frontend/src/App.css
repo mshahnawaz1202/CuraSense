@@ -122,6 +122,7 @@
   color: rgba(247, 248, 250, 0.76);
   text-decoration: none;
   font-size: 13.5px;
+  font-weight: 500;
   transition:
     background 0.15s,
     color 0.15s;
@@ -135,6 +136,14 @@
 .nav-item--active {
   background: rgba(247, 248, 250, 0.11);
   color: var(--canvas);
+  border-color: color-mix(in srgb, var(--canvas) 18%, transparent);
+}
+
+.sidebar-divider {
+  height: 1px;
+  margin: 14px 10px;
+  background: rgba(247, 248, 250, 0.14);
+  border: none;
 }
 
 .sidebar-workflow {
@@ -352,6 +361,29 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.breadcrumb-label {
+  font-size: 11px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.11em;
+  color: var(--slate-blue);
+  font-weight: 500;
+}
+
+.breadcrumb-current {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-slate);
+  white-space: nowrap;
 }
 
 .topbar-clinician {
@@ -1104,6 +1136,111 @@
   font-size: 11.5px;
   line-height: 1.5;
   color: var(--slate-blue);
+}
+
+/* ----------------------------------------------------------- dashboard stats */
+.stat-value {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ink-slate);
+}
+
+.stat-label {
+  font-size: 12px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.11em;
+  font-weight: 600;
+  color: var(--slate-blue);
+}
+
+.stat-note {
+  font-size: 10.5px;
+  color: var(--slate-blue);
+}
+
+.stat-card--alert .stat-value {
+  color: var(--amber);
+}
+
+.stat-card--pending .stat-value {
+  color: var(--slate-blue);
+}
+
+/* ------------------------------------------------------------- table controls */
+.table-controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-group > svg {
+  flex: 0 0 auto;
+  color: var(--slate-blue);
+}
+
+.input--search {
+  flex: 1;
+  min-width: 200px;
+}
+
+.select {
+  flex: 0 0 auto;
+  min-width: 150px;
+}
+
+/* ------------------------------------------------------------ table row */
+.row-clickable {
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.row-clickable:hover {
+  background: color-mix(in srgb, var(--ink-slate) 4%, transparent);
+}
+
+.row-clickable td {
+  padding: 11px 10px;
+}
+
+.row-clickable .cell-action button {
+  opacity: 0;
+}
+
+.row-clickable:hover .cell-action button,
+.row-clickable:focus-within .cell-action button {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------- dashboard responsive */
+@media (max-width: 760px) {
+  .table-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filter-group {
+    justify-content: space-between;
+  }
+
+  .input--search {
+    min-width: auto;
+    flex: 1;
+  }
+
+  .select {
+    min-width: auto;
+    flex: 1;
+  }
 }
 
 .chart-wrap {

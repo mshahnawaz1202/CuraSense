@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Info, LogOut, Menu } from "lucide-react";
+import { ChevronRight, Info, LogOut, Menu } from "lucide-react";
 import * as api from "../api";
 import { clearSession, loadSession } from "../auth";
 import { displayName, initials } from "../format";
@@ -14,6 +14,16 @@ const STATUS_STEPS = new Set([
   "/wizard/simulation",
 ]);
 
+const BREADCRUMBS = {
+  "/dashboard": "Dashboard",
+  "/wizard/add": "Add Patient",
+  "/wizard/confirm": "Confirm Details",
+  "/wizard/recommendation": "Recommendation",
+  "/wizard/counterfactual": "Counterfactual",
+  "/wizard/explanation": "Explanation",
+  "/wizard/simulation": "Simulation",
+};
+
 export default function TopBar({ onOpenMenu }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -23,6 +33,8 @@ export default function TopBar({ onOpenMenu }) {
   const clinician = session?.clinician ?? null;
 
   const showStatus = STATUS_STEPS.has(location.pathname) && Boolean(recommendation);
+
+  const crumb = BREADCRUMBS[location.pathname] ?? "Dashboard";
 
   async function handleLogout() {
     setLeaving(true);
@@ -47,6 +59,12 @@ export default function TopBar({ onOpenMenu }) {
         <Menu size={19} aria-hidden="true" />
       </button>
       <Logo variant="topbar" to="/dashboard" />
+
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <span className="breadcrumb-label">Clinical Overview</span>
+        <ChevronRight size={12} aria-hidden="true" />
+        <span className="breadcrumb-current">{crumb}</span>
+      </nav>
 
       <span className="mode-pill">
         <Info size={13} aria-hidden="true" />

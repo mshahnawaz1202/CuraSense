@@ -25,6 +25,8 @@ export default function Sidebar({ open = false, onNavigate }) {
         </NavLink>
       </nav>
 
+      <div className="sidebar-divider" aria-hidden="true" />
+
       <div className="sidebar-workflow">
         <p className="sidebar-label sidebar-label--workflow">Patient Workflow</p>
         <WizardStepper onNavigate={onNavigate} />

@@ -1,12 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronRight, Loader2, UserPlus, Users } from "lucide-react";
+import {
+  ChevronRight,
+  Filter,
+  Loader2,
+  Search,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import * as api from "../api";
 import { clearSession, loadSession } from "../auth";
 import { demographic } from "../format";
 import { useWizard } from "../wizard/WizardContext";
 import { prefillDraft } from "../wizard/draft";
-import { SafetyBadge } from "../components/StatusBadges";
 
 function sepsisCell(patient) {
   if (patient.sepsis_day == null && patient.hours_post_triage == null) {
@@ -17,17 +23,36 @@ function sepsisCell(patient) {
   }`;
 }
 
+function patientName(patient) {
+  return patient.full_name ?? "Unnamed patient";
+}
+
+function statusLabel(recommendation) {
+  if (!recommendation) return { label: "Not assessed", tone: "neutral" };
+  if (recommendation.safety_baseline === "none")
+    return { label: "Not assessed", tone: "neutral" };
+  return recommendation.is_safe
+    ? { label: "Assessment complete", tone: "safe" }
+    : { label: "Safety warning", tone: "flag" };
+}
+
 export default function PatientDashboard() {
   const navigate = useNavigate();
   const token = loadSession()?.token ?? "";
   const wizard = useWizard();
 
   const [patients, setPatients] = useState(null);
+  const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [openingId, setOpeningId] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+
+  // Table filters / search
+  const [searchQuery, setSearchQuery] = useState("");
+  const [bedFilter, setBedFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -35,9 +60,13 @@ export default function PatientDashboard() {
     async function load() {
       setLoading(true);
       try {
-        const data = await api.getPatients(token);
+        const [patientsData, statsData] = await Promise.all([
+          api.getPatients(token),
+          api.getDashboardStats(token),
+        ]);
         if (!cancelled) {
-          setPatients(data.patients ?? []);
+          setPatients(patientsData.patients ?? []);
+          setStats(statsData);
           setError(null);
         }
       } catch (failure) {
@@ -91,7 +120,47 @@ export default function PatientDashboard() {
     }
   }
 
-  const rows = patients ?? [];
+  const rows = useMemo(() => {
+    const all = patients ?? [];
+    const q = searchQuery.trim().toLowerCase();
+    return all.filter((item) => {
+      const patient = item.patient;
+      const name = patientName(patient).toLowerCase();
+      const mrn = String(patient.patient_id);
+      const bed = (patient.bed_number ?? "").toLowerCase();
+
+      const matchesSearch =
+        !q || name.includes(q) || mrn.includes(q) || bed.includes(q);
+
+      const matchesBed =
+        bedFilter === "all" || patient.bed_number === bedFilter;
+
+      const rec = item.latest_recommendation;
+      const status = statusLabel(rec);
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "not-assessed" && status.tone === "neutral") ||
+        (statusFilter === "complete" && status.tone === "safe") ||
+        (statusFilter === "warning" && status.tone === "flag");
+
+      return matchesSearch && matchesBed && matchesStatus;
+    });
+  }, [patients, searchQuery, bedFilter, statusFilter]);
+
+  const totalPatients = stats?.patients ?? rows.length;
+  const totalRecommendations = stats?.recommendations ?? 0;
+  const safetyAlerts = rows.filter(
+    (item) => item.latest_recommendation && statusLabel(item.latest_recommendation).tone === "flag"
+  ).length;
+  const pendingAssessments = rows.filter(
+    (item) => !item.latest_recommendation || statusLabel(item.latest_recommendation).tone === "neutral"
+  ).length;
+
+  const beds = useMemo(
+    () =>
+      [...new Set((patients ?? []).map((i) => i.patient.bed_number).filter(Boolean))].sort(),
+    [patients]
+  );
 
   return (
     <div className="page">
@@ -100,8 +169,7 @@ export default function PatientDashboard() {
           <p className="eyebrow">Clinical Overview</p>
           <h1 className="page-title">Patient Dashboard</h1>
           <p className="page-subtitle">
-            Patients recorded in the CuraSense database, with the safety status
-            of their most recent recommendation.
+            Monitor patients and review their latest clinical assessments.
           </p>
         </div>
         <button
@@ -117,6 +185,31 @@ export default function PatientDashboard() {
       {actionError && (
         <div className="banner" role="alert">
           <span>{actionError}</span>
+        </div>
+      )}
+
+      {!loading && stats && (
+        <div className="stat-grid">
+          <div className="stat-card">
+            <div className="stat-value">{totalPatients}</div>
+            <div className="stat-label">Total Patients</div>
+            <div className="stat-note">Registered patients</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-value">{totalRecommendations}</div>
+            <div className="stat-label">Recommendations</div>
+            <div className="stat-note">Generated assessments</div>
+          </div>
+          <div className="stat-card stat-card--alert">
+            <div className="stat-value">{safetyAlerts}</div>
+            <div className="stat-label">Safety Alerts</div>
+            <div className="stat-note">Require review</div>
+          </div>
+          <div className="stat-card stat-card--pending">
+            <div className="stat-value">{pendingAssessments}</div>
+            <div className="stat-label">Pending Assessments</div>
+            <div className="stat-note">Awaiting evaluation</div>
+          </div>
         </div>
       )}
 
@@ -147,9 +240,9 @@ export default function PatientDashboard() {
           <span className="empty-icon">
             <Users size={20} aria-hidden="true" />
           </span>
-          <h2 className="empty-title">No patients yet — add your first patient</h2>
+          <h2 className="empty-title">No patients match your filters</h2>
           <p className="empty-text">
-            Patient records will appear here after a state has been recorded.
+            Try clearing the search or filters to see all patients.
           </p>
           <button
             type="button"
@@ -164,6 +257,46 @@ export default function PatientDashboard() {
 
       {!loading && !error && rows.length > 0 && (
         <div className="card table-card">
+          <div className="table-controls">
+            <div className="filter-group">
+              <Search size={14} aria-hidden="true" />
+              <input
+                className="input input--search"
+                type="text"
+                placeholder="Search by name or MRN…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <div className="filter-group">
+              <Filter size={14} aria-hidden="true" />
+              <select
+                className="select"
+                value={bedFilter}
+                onChange={(e) => setBedFilter(e.target.value)}
+              >
+                <option value="all">All beds</option>
+                {beds.map((bed) => (
+                  <option key={bed} value={bed}>
+                    {bed}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="filter-group">
+              <select
+                className="select"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="all">All statuses</option>
+                <option value="not-assessed">Not assessed</option>
+                <option value="complete">Assessment complete</option>
+                <option value="warning">Safety warning</option>
+              </select>
+            </div>
+          </div>
+
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -181,29 +314,33 @@ export default function PatientDashboard() {
                 {rows.map((item) => {
                   const patient = item.patient;
                   const recommendation = item.latest_recommendation;
+                  const status = statusLabel(recommendation);
                   return (
-                    <tr key={patient.patient_id}>
+                    <tr
+                      key={patient.patient_id}
+                      className="row-clickable"
+                      onClick={() => openPatient(item)}
+                    >
                       <td className="cell-strong">
-                        {patient.full_name ?? "Unnamed patient"}
+                        {patientName(patient)}
                       </td>
                       <td>{patient.bed_number ?? "—"}</td>
                       <td className="cell-strong">#{patient.patient_id}</td>
                       <td>{demographic(patient)}</td>
                       <td className="cell-muted">{sepsisCell(patient)}</td>
                       <td>
-                        {recommendation ? (
-                          <SafetyBadge recommendation={recommendation} />
-                        ) : (
-                          <span className="badge badge--neutral">
-                            No recommendation
-                          </span>
-                        )}
+                        <span className={`badge badge--${status.tone}`}>
+                          {status.label}
+                        </span>
                       </td>
                       <td className="cell-action">
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          onClick={() => openPatient(item)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openPatient(item);
+                          }}
                           disabled={openingId === patient.patient_id}
                         >
                           {openingId === patient.patient_id ? (
