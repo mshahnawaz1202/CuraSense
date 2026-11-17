@@ -82,7 +82,6 @@ class RecommendationOut(BaseModel):
     flag_reason: str | None = None
     safety_baseline: Literal["previous_recommendation", "none"]
     created_at: datetime
-    note: str
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +115,10 @@ class SignupRequest(BaseModel):
         # bcrypt hashes at most 72 bytes; reject rather than silently truncate.
         if len(value.encode("utf-8")) > 72:
             raise ValueError("must be at most 72 bytes (bcrypt limit)")
+        if not any(char.isalpha() for char in value) or not any(
+            char.isdigit() for char in value
+        ):
+            raise ValueError("must include at least one letter and one number")
         return value
 
     @field_validator("full_name")
@@ -194,6 +197,7 @@ class RecommendationSummary(BaseModel):
     is_safe: bool
     flag_reason: str | None = None
     safety_baseline: Literal["previous_recommendation", "none"]
+    created_at: datetime
 
 
 class PatientListItem(BaseModel):

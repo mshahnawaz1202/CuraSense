@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useNavigate } from "react-router-dom";
 import * as api from "../api";
+import { clearSession, loadSession, saveSession } from "../auth";
 import { ModelInfoContext } from "../modelInfo";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 
 export default function AppShell() {
+  const navigate = useNavigate();
   const [model, setModel] = useState({ version: null, phase: null });
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -31,6 +33,29 @@ export default function AppShell() {
       cancelled = true;
     };
   }, []);
+
+  // A locally unexpired token is not proof that the account still exists.
+  // Verify it with the API once per shell mount and refresh the display name.
+  useEffect(() => {
+    let cancelled = false;
+    const session = loadSession();
+    if (!session?.token) return undefined;
+
+    api
+      .me(session.token)
+      .then((clinician) => {
+        if (!cancelled) saveSession(session.token, clinician);
+      })
+      .catch((failure) => {
+        if (cancelled || failure.status !== 401) return;
+        clearSession();
+        navigate("/login", { replace: true, state: { expired: true } });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate]);
 
   return (
     <ModelInfoContext.Provider value={model}>

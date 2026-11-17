@@ -54,8 +54,7 @@ def database_url() -> str:
     if not url:
         raise RuntimeError(
             "DATABASE_URL is not set.\n"
-            f"Create {ENV_FILE} from backend/.env.example and fill in your "
-            "PostgreSQL credentials."
+            f"Create {ENV_FILE} and fill in your PostgreSQL credentials."
         )
     return url
 

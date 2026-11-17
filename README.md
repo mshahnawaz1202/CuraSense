@@ -107,11 +107,7 @@ npm install
 Set-Location ..
 ```
 
-Create the backend configuration:
-
-```powershell
-Copy-Item backend\.env.example backend\.env
-```
+Create the backend configuration. There is one env file, `backend\.env`:
 
 Edit `backend\.env` and set values similar to:
 
@@ -262,8 +258,7 @@ Example patient-state request:
 ```
 
 The recommendation response includes fluid and vasopressor levels, the action
-label, Q-values for the 25 actions, and a disclaimer that it has not passed
-safety validation.
+label, and Q-values for the 25 actions.
 
 ## Verification and development commands
 
@@ -287,8 +282,8 @@ when it finishes. Use `--keep` only when intentionally inspecting test data.
 
 ## Troubleshooting
 
-- **`DATABASE_URL is not set`**: create `backend\.env` from
-  `backend\.env.example`, or set `DATABASE_URL` in the process environment.
+- **`DATABASE_URL is not set`**: create `backend\.env` with `DATABASE_URL`, or
+  set `DATABASE_URL` in the process environment.
 - **Database connection refused**: start PostgreSQL and check the host, port,
   username, password, and database name.
 - **Model not found or hash verification fails**: run the artifact save step,

@@ -10,9 +10,11 @@ export const PATIENT_FIELDS = [
     name: "full_name",
     label: "Patient name",
     type: "text",
-    placeholder: "e.g. Ali Hassan",
+    placeholder: "e.g. Shah Nawaz",
     maxLength: 120,
     autoComplete: "name",
+    icon: "user",
+    tip: "Enter the patient's full name exactly as it appears on the medical record.",
   },
   {
     name: "bed_number",
@@ -21,15 +23,19 @@ export const PATIENT_FIELDS = [
     placeholder: "e.g. ICU-04",
     maxLength: 32,
     autoComplete: "off",
+    icon: "bed",
+    tip: "The ICU bed or bay identifier. Use the label shown on the bedside board.",
   },
   {
     name: "patient_id",
-    label: "MRN / MIMIC ID",
+    label: "Medical record number (MRN)",
     type: "number",
     min: 1,
     max: 2147483647,
     integer: true,
     placeholder: "e.g. 318",
+    icon: "hash",
+    tip: "The unique medical record number assigned by the hospital. It links every assessment to the same patient.",
   },
   {
     name: "age",
@@ -40,12 +46,15 @@ export const PATIENT_FIELDS = [
     integer: true,
     unit: "years",
     placeholder: "e.g. 64",
+    icon: "cake",
   },
   {
     name: "sex",
-    label: "Sex",
+    label: "Gender",
     type: "select",
     options: ["Female", "Male", "Other"],
+    icon: "users",
+    tip: "Recorded for context and analytics. It is not used to decide the treatment level.",
   },
   {
     name: "weight_kg",
@@ -55,6 +64,8 @@ export const PATIENT_FIELDS = [
     max: 400,
     unit: "kg",
     placeholder: "e.g. 78.5",
+    icon: "scale",
+    tip: "Used to scale fluid volumes and vasopressor doses. Record the most recent measured weight in kilograms.",
   },
   {
     name: "sepsis_day",
@@ -65,6 +76,8 @@ export const PATIENT_FIELDS = [
     integer: true,
     unit: "days",
     placeholder: "e.g. 2",
+    icon: "calendar",
+    tip: "Day of the current sepsis episode, where day 0 is the day of diagnosis.",
   },
   {
     name: "hours_post_triage",
@@ -75,6 +88,8 @@ export const PATIENT_FIELDS = [
     integer: true,
     unit: "hours",
     placeholder: "e.g. 6",
+    icon: "clock",
+    tip: "Whole hours since the patient was triaged, from 0 to 23. This anchors the measurement to the current ICU day.",
   },
 ];
 
@@ -87,6 +102,8 @@ export const CLINICAL_FIELDS = [
     max: 200,
     unit: "mmHg",
     placeholder: "e.g. 62.5",
+    icon: "gauge",
+    tip: "Mean arterial pressure — the average arterial pressure across one heartbeat. Below 65 mmHg can mean organs are not getting enough blood flow.",
   },
   {
     name: "heart_rate",
@@ -96,6 +113,8 @@ export const CLINICAL_FIELDS = [
     max: 250,
     unit: "bpm",
     placeholder: "e.g. 108",
+    icon: "heart",
+    tip: "Beats per minute, measured at the bedside at the same time as the other values.",
   },
   {
     name: "lactate",
@@ -105,6 +124,8 @@ export const CLINICAL_FIELDS = [
     max: 30,
     unit: "mmol/L",
     placeholder: "e.g. 3.2",
+    icon: "flask",
+    tip: "Blood lactate in mmol/L. A rising level can signal that tissues are not getting enough oxygen; above 2 mmol/L is usually treated as elevated.",
   },
   {
     name: "urine_output",
@@ -114,6 +135,8 @@ export const CLINICAL_FIELDS = [
     max: 2000,
     unit: "mL/hr",
     placeholder: "e.g. 22",
+    icon: "droplet",
+    tip: "Urine produced over the last hour. Low output can be an early sign of reduced kidney perfusion.",
   },
   {
     name: "creatinine",
@@ -123,10 +146,38 @@ export const CLINICAL_FIELDS = [
     max: 25,
     unit: "mg/dL",
     placeholder: "e.g. 1.4",
+    icon: "tube",
+    tip: "Serum creatinine in mg/dL, a standard marker of kidney function.",
   },
 ];
 
 export const ALL_FIELDS = [...PATIENT_FIELDS, ...CLINICAL_FIELDS];
+
+// Presentation only: the Add Patient screen groups related fields so the form
+// reads as three short conversations instead of one long wall of inputs.
+export const FORM_GROUPS = [
+  {
+    key: "details",
+    title: "Patient Details",
+    description: "Who you are recording, and their baseline measurements.",
+    icon: "user",
+    fields: ["full_name", "patient_id", "age", "sex", "weight_kg"],
+  },
+  {
+    key: "admission",
+    title: "Admission",
+    description: "Where the patient is and how far into the episode they are.",
+    icon: "bed",
+    fields: ["bed_number", "sepsis_day", "hours_post_triage"],
+  },
+  {
+    key: "clinical",
+    title: "Clinical Measurements",
+    description: "Bedside vital signs and laboratory values for this time step.",
+    icon: "activity",
+    fields: ["map_value", "heart_rate", "lactate", "urine_output", "creatinine"],
+  },
+];
 
 const FIELD_BY_NAME = Object.fromEntries(
   ALL_FIELDS.map((field) => [field.name, field]),

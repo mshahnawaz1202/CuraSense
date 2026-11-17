@@ -1,11 +1,49 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Info, UserPlus } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  BedDouble,
+  Cake,
+  CalendarDays,
+  Clock,
+  Droplet,
+  FlaskConical,
+  Gauge,
+  Hash,
+  HeartPulse,
+  Info,
+  Scale,
+  TestTube,
+  User,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import WizardLayout from "../../wizard/WizardLayout";
 import { useWizard } from "../../wizard/WizardContext";
-import { CLINICAL_FIELDS, PATIENT_FIELDS } from "../../wizard/draft";
+import { FORM_GROUPS, fieldByName } from "../../wizard/draft";
+
+// One icon set shared by field labels and section headers.
+const ICONS = {
+  activity: Activity,
+  bed: BedDouble,
+  cake: Cake,
+  calendar: CalendarDays,
+  clock: Clock,
+  droplet: Droplet,
+  flask: FlaskConical,
+  gauge: Gauge,
+  hash: Hash,
+  heart: HeartPulse,
+  scale: Scale,
+  tube: TestTube,
+  user: User,
+  users: Users,
+};
 
 function FieldControl({ field, value, error, onChange, onBlur }) {
+  const Icon = ICONS[field.icon];
+
   const common = {
     id: `field-${field.name}`,
     name: field.name,
@@ -18,8 +56,26 @@ function FieldControl({ field, value, error, onChange, onBlur }) {
   return (
     <label className={`field${error ? " field--invalid" : ""}`}>
       <span className="field-label">
-        {field.label}
-        {field.unit && <span className="field-unit"> ({field.unit})</span>}
+        {Icon && (
+          <span className="field-icon" aria-hidden="true">
+            <Icon size={14} />
+          </span>
+        )}
+        <span className="field-label-text">
+          {field.label}
+          {field.unit && <span className="field-unit"> ({field.unit})</span>}
+        </span>
+        {field.tip && (
+          <span
+            className="info-tip"
+            tabIndex={0}
+            role="note"
+            aria-label={`${field.label}: ${field.tip}`}
+            data-tip={field.tip}
+          >
+            <Info size={13} aria-hidden="true" />
+          </span>
+        )}
       </span>
 
       {field.type === "select" ? (
@@ -85,13 +141,16 @@ export default function AddPatientStep() {
     <WizardLayout
       icon={UserPlus}
       title="Add Patient"
-      subtitle="Record the bedside context and the clinical measurements for this time step."
+      subtitle="Record who the patient is, then add the bedside values for this time step."
       actions={
         <>
-          <span className="form-hint">
+          <span
+            className={`form-hint${draftValid ? " form-hint--ok" : ""}`}
+            role="status"
+          >
             {draftValid
-              ? "All fields valid."
-              : "Complete all required fields to continue."}
+              ? "Looks good — everything is ready to continue."
+              : "Almost there! Please fill in the required fields."}
           </span>
           <div className="wizard-actions-right">
             <button
@@ -117,41 +176,41 @@ export default function AddPatientStep() {
         </div>
       )}
 
-      <section className="card">
-        <div className="card-head">
-          <h2 className="card-title">Patient Info</h2>
-        </div>
-        <div className="field-grid">
-          {PATIENT_FIELDS.map((field) => (
-            <FieldControl
-              key={field.name}
-              field={field}
-              value={draft[field.name]}
-              error={errorFor(field.name)}
-              onChange={setField}
-              onBlur={handleBlur}
-            />
-          ))}
-        </div>
-      </section>
+      <div className="form-sections">
+        {FORM_GROUPS.map((group) => {
+          const GroupIcon = ICONS[group.icon];
+          return (
+            <section className="card form-section" key={group.key}>
+              <header className="form-section-head">
+                <span className="form-section-icon" aria-hidden="true">
+                  <GroupIcon size={18} />
+                </span>
+                <div>
+                  <h2 className="form-section-title">{group.title}</h2>
+                  <p className="form-section-subtitle">{group.description}</p>
+                </div>
+              </header>
 
-      <section className="card">
-        <div className="card-head">
-          <h2 className="card-title">Clinical Measurements</h2>
-        </div>
-        <div className="field-grid">
-          {CLINICAL_FIELDS.map((field) => (
-            <FieldControl
-              key={field.name}
-              field={field}
-              value={draft[field.name]}
-              error={errorFor(field.name)}
-              onChange={setField}
-              onBlur={handleBlur}
-            />
-          ))}
-        </div>
-      </section>
+              <div className="field-grid">
+                {group.fields.map((name) => {
+                  const field = fieldByName(name);
+                  if (!field) return null;
+                  return (
+                    <FieldControl
+                      key={field.name}
+                      field={field}
+                      value={draft[field.name]}
+                      error={errorFor(field.name)}
+                      onChange={setField}
+                      onBlur={handleBlur}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
     </WizardLayout>
   );
 }

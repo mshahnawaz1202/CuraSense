@@ -5,14 +5,12 @@ import {
   FlaskConical,
   GitCompare,
   TrendingUp,
-  UserPlus,
 } from "lucide-react";
 import { useWizard } from "../wizard/WizardContext";
 
-// Confirm Details is a review screen inside the Add Patient flow, so it is
-// intentionally not repeated in the sidebar.
+// Add Patient has its own primary tab, and Confirm Details is a review screen
+// inside that flow, so neither is repeated in the workflow list.
 const WIZARD_STEPS = [
-  { number: 1, label: "Add Patient", icon: UserPlus, path: "/wizard/add" },
   { number: 3, label: "Recommendation", icon: Activity, path: "/wizard/recommendation" },
   { number: 4, label: "Counterfactual", icon: GitCompare, path: "/wizard/counterfactual" },
   { number: 5, label: "Explanation", icon: FlaskConical, path: "/wizard/explanation" },
@@ -31,8 +29,7 @@ export default function WizardStepper({ onNavigate }) {
     >
       {WIZARD_STEPS.map((step) => {
         const current =
-          location.pathname === step.path ||
-          (step.number === 1 && location.pathname === "/wizard/confirm");
+          location.pathname === step.path;
         const done = completed.includes(step.number);
         const Icon = step.icon;
         const classes = [

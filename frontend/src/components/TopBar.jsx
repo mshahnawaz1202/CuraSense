@@ -4,15 +4,6 @@ import { ChevronRight, Info, LogOut, Menu } from "lucide-react";
 import * as api from "../api";
 import { clearSession, loadSession } from "../auth";
 import { displayName, initials } from "../format";
-import { useWizard } from "../wizard/WizardContext";
-import Logo from "./Logo";
-import { ConfidenceBadge, SafetyBadge } from "./StatusBadges";
-
-const STATUS_STEPS = new Set([
-  "/wizard/counterfactual",
-  "/wizard/explanation",
-  "/wizard/simulation",
-]);
 
 const BREADCRUMBS = {
   "/dashboard": "Dashboard",
@@ -27,14 +18,13 @@ const BREADCRUMBS = {
 export default function TopBar({ onOpenMenu }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { recommendation } = useWizard();
   const [leaving, setLeaving] = useState(false);
   const session = loadSession();
   const clinician = session?.clinician ?? null;
 
-  const showStatus = STATUS_STEPS.has(location.pathname) && Boolean(recommendation);
-
   const crumb = BREADCRUMBS[location.pathname] ?? "Dashboard";
+  const firstName =
+    clinician?.full_name?.trim().split(/\s+/)[0] || displayName(clinician);
 
   async function handleLogout() {
     setLeaving(true);
@@ -58,7 +48,6 @@ export default function TopBar({ onOpenMenu }) {
       >
         <Menu size={19} aria-hidden="true" />
       </button>
-      <Logo variant="topbar" to="/dashboard" />
 
       <nav className="breadcrumb" aria-label="Breadcrumb">
         <span className="breadcrumb-label">Clinical Overview</span>
@@ -72,28 +61,29 @@ export default function TopBar({ onOpenMenu }) {
       </span>
 
       <div className="topbar-right">
-        {showStatus && (
-          <div className="topbar-badges">
-            <SafetyBadge recommendation={recommendation} />
-            <ConfidenceBadge recommendation={recommendation} />
-          </div>
-        )}
-
         <div className="topbar-clinician">
           <span className="avatar" aria-hidden="true">
             {initials(clinician)}
           </span>
-          <span className="clinician-name">{displayName(clinician)}</span>
+          <span className="clinician-meta">
+            <span className="clinician-greeting">Welcome,</span>
+            <span className="clinician-name">{firstName}</span>
+          </span>
         </div>
 
         <button
           type="button"
-          className="btn btn-ghost btn-sm"
+          className="logout-button"
           onClick={handleLogout}
           disabled={leaving}
+          title={leaving ? "Signing out…" : "Sign out"}
+          aria-label={leaving ? "Signing out" : "Sign out"}
         >
-          <LogOut size={15} aria-hidden="true" />
-          {leaving ? "Signing out…" : "Sign out"}
+          <LogOut
+            size={16}
+            aria-hidden="true"
+            className={leaving ? "spin" : undefined}
+          />
         </button>
       </div>
     </header>

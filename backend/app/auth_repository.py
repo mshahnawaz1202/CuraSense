@@ -31,6 +31,23 @@ def create_clinician(
     }
 
 
+def find_clinician_by_id(cur, clinician_id: int) -> dict[str, Any] | None:
+    """Return the public fields for a verified session, or None if removed."""
+    cur.execute(
+        f"SELECT {_COLUMNS} FROM clinicians WHERE clinician_id = %s",
+        (clinician_id,),
+    )
+    row = cur.fetchone()
+    if row is None:
+        return None
+    return {
+        "clinician_id": int(row[0]),
+        "email": row[1],
+        "full_name": row[2],
+        "created_at": row[3],
+    }
+
+
 def find_clinician_by_email(cur, email: str) -> dict[str, Any] | None:
     """Return the row needed to verify a password, or None."""
     cur.execute(

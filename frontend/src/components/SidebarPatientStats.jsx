@@ -83,7 +83,7 @@ export default function SidebarPatientStats() {
         {patientName ?? "Unnamed patient"}
       </p>
       <p className="sidebar-patient-id">
-        Bed {bed ?? "—"} · ICU (MIMIC #{mimicId ?? "—"})
+        Bed {bed ?? "—"} · ICU · MRN #{mimicId ?? "—"}
       </p>
       <p className="sidebar-patient-meta">{demographics}</p>
       <p className="sidebar-patient-meta">{sepsisClock}</p>

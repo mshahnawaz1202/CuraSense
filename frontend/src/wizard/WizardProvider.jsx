@@ -97,16 +97,27 @@ export default function WizardProvider({ children }) {
       pending && pending.signature === signature ? pending.stateId : null;
 
     try {
+      const token = loadSession()?.token;
+      if (!token) {
+        clearSession();
+        navigate("/login", {
+          replace: true,
+          state: { from: "/wizard/add", expired: true },
+        });
+        return false;
+      }
+
       if (currentStateId === null) {
         const created = await api.createPatientState(
           toStatePayload(draft, new Date().toISOString()),
+          token,
         );
         currentStateId = created.state_id;
         setPending({ stateId: currentStateId, signature });
         setStateId(currentStateId);
       }
 
-      const result = await api.createRecommendation(currentStateId);
+      const result = await api.createRecommendation(currentStateId, token);
       const numericPatientId = Number(draft.patient_id);
       setRecommendation(result);
       setPatientId(numericPatientId);
@@ -136,6 +147,14 @@ export default function WizardProvider({ children }) {
 
       return true;
     } catch (error) {
+      if (error.status === 401) {
+        clearSession();
+        navigate("/login", {
+          replace: true,
+          state: { from: "/wizard/add", expired: true },
+        });
+        return false;
+      }
       setGenerateError(api.errorText(error));
       return false;
     } finally {

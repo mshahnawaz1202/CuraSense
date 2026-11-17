@@ -1,14 +1,27 @@
 import { useNavigate } from "react-router-dom";
-import { Activity, ArrowLeft, ArrowRight, Info, Shield } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  ArrowRight,
+  Droplets,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Syringe,
+} from "lucide-react";
 import RequireStep from "../../wizard/RequireStep";
 import WizardLayout from "../../wizard/WizardLayout";
 import { useWizard } from "../../wizard/WizardContext";
 import { confidenceState, safetyState } from "../../recommendation";
 import TrendChart from "../../components/TrendChart";
 
-function LevelBar({ level }) {
+function LevelBar({ level, tone = "teal" }) {
   return (
-    <div className="segments" aria-label={`Level ${level} of 4`}>
+    <div
+      className={`segments segments--${tone}`}
+      aria-label={`Level ${level} of 4`}
+    >
       {[0, 1, 2, 3, 4].map((index) => (
         <span
           key={index}
@@ -34,6 +47,16 @@ function RecommendationBody() {
   const iv = recommendation.iv_fluid_level;
   const vaso = recommendation.vasopressor_level;
 
+  const hasBaseline = recommendation.safety_baseline !== "none";
+  const safetyTone = hasBaseline ? safety.tone : "neutral";
+  const safetyLabel = hasBaseline ? safety.label : "Awaiting baseline data";
+  const SafetyIcon =
+    safetyTone === "safe"
+      ? ShieldCheck
+      : safetyTone === "flag"
+        ? ShieldAlert
+        : Shield;
+
   function handleNext() {
     completeStep(3);
     navigate("/wizard/counterfactual");
@@ -43,7 +66,7 @@ function RecommendationBody() {
     <WizardLayout
       icon={Activity}
       title="Recommendation"
-      subtitle="The frozen policy's action for this stored patient state."
+      subtitle="The policy's suggested fluid and vasopressor levels for this patient state."
       actions={
         <>
           <button
@@ -69,70 +92,83 @@ function RecommendationBody() {
         </>
       }
     >
-      <div className="stat-grid">
-        <article className="stat-card">
-          <p className="eyebrow">Recommended IV Fluid</p>
-          <div className="stat-big">{iv}</div>
-          <LevelBar level={iv} />
-          <p className="stat-detail">
-            Level {iv} of 4 · policy action {recommendation.action_label}
-          </p>
-          <p className="stat-caption">
-            Infusion volume and rate are not returned by this policy build.
+      <div className="rec-grid">
+        <article className="rec-card rec-card--iv">
+          <header className="rec-card-head">
+            <span className="rec-icon" aria-hidden="true">
+              <Droplets size={18} />
+            </span>
+            <p className="rec-eyebrow">Recommended IV fluid</p>
+          </header>
+          <div className="rec-hero">
+            <span className="rec-hero-value">{iv}</span>
+            <span className="rec-hero-suffix">of 4</span>
+          </div>
+          <LevelBar level={iv} tone="teal" />
+          <p className="rec-caption">
+            Policy action {recommendation.action_label}. Infusion volume and rate
+            are not returned by this build.
           </p>
         </article>
 
-        <article className="stat-card">
-          <p className="eyebrow">Recommended Vasopressor</p>
-          <div className="stat-big">{vaso}</div>
-          <LevelBar level={vaso} />
-          <p className="stat-detail">
-            Level {vaso} of 4 · policy action {recommendation.action_label}
-          </p>
-          <p className="stat-caption">
-            Drug dose and titration are not returned by this policy build.
+        <article className="rec-card rec-card--vaso">
+          <header className="rec-card-head">
+            <span className="rec-icon" aria-hidden="true">
+              <Syringe size={18} />
+            </span>
+            <p className="rec-eyebrow">Recommended vasopressor</p>
+          </header>
+          <div className="rec-hero">
+            <span className="rec-hero-value">{vaso}</span>
+            <span className="rec-hero-suffix">of 4</span>
+          </div>
+          <LevelBar level={vaso} tone="blue" />
+          <p className="rec-caption">
+            Policy action {recommendation.action_label}. Drug dose and titration
+            are not returned by this build.
           </p>
         </article>
 
-        <article className="stat-card">
-          <div className="stat-label-row">
-            <p className="eyebrow">Safety Engine</p>
-            <Shield size={16} aria-hidden="true" />
-          </div>
-          <div className={`stat-big stat-big--${safety.tone}`}>
-            {safety.label}
-          </div>
-          <p className="stat-caption">
-            {recommendation.safety_baseline === "none"
-              ? "No earlier recommendation exists, so the level-jump check has no baseline."
-              : "Basic level-jump check against this patient's previous recommendation."}
+        <article className={`rec-card rec-card--${safetyTone}`}>
+          <header className="rec-card-head">
+            <span className="rec-icon" aria-hidden="true">
+              <SafetyIcon size={18} />
+            </span>
+            <p className="rec-eyebrow">Safety check</p>
+          </header>
+          <p className={`rec-status rec-status--${safetyTone}`}>
+            {safetyLabel}
+          </p>
+          <p className="rec-caption">
+            {hasBaseline
+              ? "Level-jump check against this patient's previous recommendation."
+              : "A second assessment gives this check a previous recommendation to compare against."}
           </p>
           {!recommendation.is_safe && recommendation.flag_reason && (
-            <p className="stat-detail stat-detail--flag">
-              {recommendation.flag_reason}
-            </p>
+            <p className="rec-flag">{recommendation.flag_reason}</p>
           )}
         </article>
 
-        <article className="stat-card">
-          <div className="stat-label-row">
-            <p className="eyebrow">Model Confidence</p>
-            <Info size={16} aria-hidden="true" />
-          </div>
+        <article className="rec-card rec-card--muted">
+          <header className="rec-card-head">
+            <span className="rec-icon" aria-hidden="true">
+              <Sparkles size={18} />
+            </span>
+            <p className="rec-eyebrow">Model confidence</p>
+          </header>
           {confidence.value === null ? (
             <>
-              <div className="stat-big stat-big--neutral">Not available</div>
-              <p className="stat-caption">
-                Confidence/OOD scoring is not implemented in
-                this build, so no percentage is shown.
+              <p className="rec-status rec-status--neutral">Coming soon</p>
+              <p className="rec-caption">
+                Confidence scoring is not part of this build yet.
               </p>
             </>
           ) : (
             <>
-              <div className={`stat-big stat-big--${confidence.tone}`}>
+              <p className={`rec-status rec-status--${confidence.tone}`}>
                 {confidence.label}
-              </div>
-              <p className="stat-caption">{confidence.title}</p>
+              </p>
+              <p className="rec-caption">{confidence.title}</p>
               {confidence.isOod && (
                 <span className="badge badge--flag">Out of distribution</span>
               )}
@@ -141,7 +177,7 @@ function RecommendationBody() {
         </article>
       </div>
 
-      <section className="card">
+      <section className="card card--soft">
         <div className="card-head">
           <div>
             <h2 className="card-title">Physiological Trajectory</h2>
@@ -155,8 +191,6 @@ function RecommendationBody() {
         )}
         <TrendChart history={history} />
       </section>
-
-      <p className="footnote">{recommendation.note}</p>
     </WizardLayout>
   );
 }

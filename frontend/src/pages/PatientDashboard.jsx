@@ -1,16 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  ArrowUpDown,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
+  ClipboardList,
+  Clock3,
   Filter,
+  HeartPulse,
   Loader2,
   Search,
+  ShieldAlert,
   UserPlus,
   Users,
 } from "lucide-react";
 import * as api from "../api";
 import { clearSession, loadSession } from "../auth";
-import { demographic } from "../format";
+import DashboardCharts from "../components/DashboardCharts";
+import { demographic, displayName, formatDateTime } from "../format";
+import { assessmentStatus } from "../recommendation";
 import { useWizard } from "../wizard/WizardContext";
 import { prefillDraft } from "../wizard/draft";
 
@@ -27,18 +36,66 @@ function patientName(patient) {
   return patient.full_name ?? "Unnamed patient";
 }
 
-function statusLabel(recommendation) {
-  if (!recommendation) return { label: "Not assessed", tone: "neutral" };
-  if (recommendation.safety_baseline === "none")
-    return { label: "Not assessed", tone: "neutral" };
-  return recommendation.is_safe
-    ? { label: "Assessment complete", tone: "safe" }
-    : { label: "Safety warning", tone: "flag" };
+const STATUS_RANK = { neutral: 0, safe: 1, flag: 2 };
+
+function lastAssessed(recommendation) {
+  return recommendation?.created_at
+    ? formatDateTime(recommendation.created_at)
+    : "—";
+}
+
+function sortValue(item, key) {
+  const patient = item.patient;
+  const recommendation = item.latest_recommendation;
+  switch (key) {
+    case "name":
+      return patientName(patient).toLowerCase();
+    case "bed":
+      return (patient.bed_number ?? "").toLowerCase();
+    case "mrn":
+      return Number(patient.patient_id);
+    case "status":
+      return STATUS_RANK[assessmentStatus(recommendation).tone] ?? 0;
+    case "assessed":
+      return recommendation?.created_at
+        ? new Date(recommendation.created_at).getTime()
+        : 0;
+    default:
+      return 0;
+  }
+}
+
+function SortHeader({ label, sortKey, sort, onSort }) {
+  const active = sort.key === sortKey;
+  const Icon = active
+    ? sort.dir === "asc"
+      ? ChevronUp
+      : ChevronDown
+    : ArrowUpDown;
+
+  return (
+    <th
+      aria-sort={
+        active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"
+      }
+    >
+      <button
+        type="button"
+        className={`th-sort${active ? " th-sort--active" : ""}`}
+        onClick={() => onSort(sortKey)}
+      >
+        {label}
+        <Icon size={12} aria-hidden="true" />
+      </button>
+    </th>
+  );
 }
 
 export default function PatientDashboard() {
   const navigate = useNavigate();
-  const token = loadSession()?.token ?? "";
+  const session = loadSession();
+  const token = session?.token ?? "";
+  const clinician = session?.clinician ?? null;
   const wizard = useWizard();
 
   const [patients, setPatients] = useState(null);
@@ -49,10 +106,19 @@ export default function PatientDashboard() {
   const [openingId, setOpeningId] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Table filters / search
+  // Table filters / search / sort
   const [searchQuery, setSearchQuery] = useState("");
   const [bedFilter, setBedFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sort, setSort] = useState({ key: "name", dir: "asc" });
+
+  function toggleSort(key) {
+    setSort((previous) =>
+      previous.key === key
+        ? { key, dir: previous.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: key === "assessed" ? "desc" : "asc" },
+    );
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -123,7 +189,7 @@ export default function PatientDashboard() {
   const rows = useMemo(() => {
     const all = patients ?? [];
     const q = searchQuery.trim().toLowerCase();
-    return all.filter((item) => {
+    const filtered = all.filter((item) => {
       const patient = item.patient;
       const name = patientName(patient).toLowerCase();
       const mrn = String(patient.patient_id);
@@ -136,7 +202,7 @@ export default function PatientDashboard() {
         bedFilter === "all" || patient.bed_number === bedFilter;
 
       const rec = item.latest_recommendation;
-      const status = statusLabel(rec);
+      const status = assessmentStatus(rec);
       const matchesStatus =
         statusFilter === "all" ||
         (statusFilter === "not-assessed" && status.tone === "neutral") ||
@@ -145,15 +211,23 @@ export default function PatientDashboard() {
 
       return matchesSearch && matchesBed && matchesStatus;
     });
-  }, [patients, searchQuery, bedFilter, statusFilter]);
 
-  const totalPatients = stats?.patients ?? rows.length;
+    return [...filtered].sort((a, b) => {
+      const left = sortValue(a, sort.key);
+      const right = sortValue(b, sort.key);
+      if (left < right) return sort.dir === "asc" ? -1 : 1;
+      if (left > right) return sort.dir === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [patients, searchQuery, bedFilter, statusFilter, sort]);
+
+  const totalPatients = stats?.patients ?? patients?.length ?? 0;
   const totalRecommendations = stats?.recommendations ?? 0;
-  const safetyAlerts = rows.filter(
-    (item) => item.latest_recommendation && statusLabel(item.latest_recommendation).tone === "flag"
+  const safetyAlerts = (patients ?? []).filter(
+    (item) => assessmentStatus(item.latest_recommendation).tone === "flag"
   ).length;
-  const pendingAssessments = rows.filter(
-    (item) => !item.latest_recommendation || statusLabel(item.latest_recommendation).tone === "neutral"
+  const pendingAssessments = (patients ?? []).filter(
+    (item) => assessmentStatus(item.latest_recommendation).tone === "neutral"
   ).length;
 
   const beds = useMemo(
@@ -162,12 +236,23 @@ export default function PatientDashboard() {
     [patients]
   );
 
+  const hasFilters =
+    searchQuery.trim() !== "" ||
+    bedFilter !== "all" ||
+    statusFilter !== "all";
+
+  function clearFilters() {
+    setSearchQuery("");
+    setBedFilter("all");
+    setStatusFilter("all");
+  }
+
   return (
     <div className="page">
       <header className="page-heading">
         <div>
           <p className="eyebrow">Clinical Overview</p>
-          <h1 className="page-title">Patient Dashboard</h1>
+          <h1 className="page-title">Welcome back, {displayName(clinician)}</h1>
           <p className="page-subtitle">
             Monitor patients and review their latest clinical assessments.
           </p>
@@ -189,28 +274,72 @@ export default function PatientDashboard() {
       )}
 
       {!loading && stats && (
-        <div className="stat-grid">
-          <div className="stat-card">
-            <div className="stat-value">{totalPatients}</div>
-            <div className="stat-label">Total Patients</div>
+        <div className="stat-grid stat-grid--dashboard">
+          <div className="stat-card stat-card--metric stat-card--patients">
+            <div className="stat-card-head">
+              <div className="stat-label">Total Patients</div>
+              <span className="stat-icon" aria-hidden="true">
+                <Users size={16} />
+              </span>
+            </div>
+            <div className="stat-value">
+              {totalPatients > 0 ? totalPatients : "—"}
+            </div>
             <div className="stat-note">Registered patients</div>
           </div>
-          <div className="stat-card">
-            <div className="stat-value">{totalRecommendations}</div>
-            <div className="stat-label">Recommendations</div>
+          <div className="stat-card stat-card--metric stat-card--recommendations">
+            <div className="stat-card-head">
+              <div className="stat-label">Recommendations</div>
+              <span className="stat-icon" aria-hidden="true">
+                <ClipboardList size={16} />
+              </span>
+            </div>
+            <div className="stat-value">
+              {totalRecommendations > 0 ? totalRecommendations : "—"}
+            </div>
             <div className="stat-note">Generated assessments</div>
           </div>
-          <div className="stat-card stat-card--alert">
-            <div className="stat-value">{safetyAlerts}</div>
-            <div className="stat-label">Safety Alerts</div>
-            <div className="stat-note">Require review</div>
+          <div className="stat-card stat-card--metric stat-card--alerts">
+            <div className="stat-card-head">
+              <div className="stat-label">Safety Alerts</div>
+              <span className="stat-icon" aria-hidden="true">
+                <ShieldAlert size={16} />
+              </span>
+            </div>
+            <div
+              className={`stat-value${
+                safetyAlerts === 0 ? " stat-value--text" : ""
+              }`}
+            >
+              {safetyAlerts === 0 ? "All clear" : safetyAlerts}
+            </div>
+            <div className="stat-note">
+              {safetyAlerts === 0 ? "No open alerts" : "Require review"}
+            </div>
           </div>
-          <div className="stat-card stat-card--pending">
-            <div className="stat-value">{pendingAssessments}</div>
-            <div className="stat-label">Pending Assessments</div>
-            <div className="stat-note">Awaiting evaluation</div>
+          <div className="stat-card stat-card--metric stat-card--pending">
+            <div className="stat-card-head">
+              <div className="stat-label">Pending Assessments</div>
+              <span className="stat-icon" aria-hidden="true">
+                <Clock3 size={16} />
+              </span>
+            </div>
+            <div
+              className={`stat-value${
+                pendingAssessments === 0 ? " stat-value--text" : ""
+              }`}
+            >
+              {pendingAssessments === 0 ? "All caught up" : pendingAssessments}
+            </div>
+            <div className="stat-note">
+              {pendingAssessments === 0 ? "Nothing waiting" : "Awaiting evaluation"}
+            </div>
           </div>
         </div>
+      )}
+
+      {!loading && stats && patients && patients.length > 0 && (
+        <DashboardCharts rows={patients} />
       )}
 
       {loading && (
@@ -237,21 +366,41 @@ export default function PatientDashboard() {
 
       {!loading && !error && rows.length === 0 && (
         <div className="empty-state">
-          <span className="empty-icon">
-            <Users size={20} aria-hidden="true" />
+          <span className="empty-illustration" aria-hidden="true">
+            <span className="empty-icon">
+              <Users size={24} />
+            </span>
+            <span className="empty-pulse">
+              <HeartPulse size={14} />
+            </span>
           </span>
-          <h2 className="empty-title">No patients match your filters</h2>
+          <h2 className="empty-title">
+            {hasFilters ? "No patients match these filters" : "Your patient list is clear"}
+          </h2>
           <p className="empty-text">
-            Try clearing the search or filters to see all patients.
+            {hasFilters
+              ? "Try a different search, or clear the filters to see every patient."
+              : "Add your first patient to begin a clinical assessment."}
           </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={startNewPatient}
-          >
-            <UserPlus size={16} aria-hidden="true" />
-            Add New Patient
-          </button>
+          <div className="empty-actions">
+            {hasFilters && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={clearFilters}
+              >
+                Clear filters
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={startNewPatient}
+            >
+              <UserPlus size={16} aria-hidden="true" />
+              Add New Patient
+            </button>
+          </div>
         </div>
       )}
 
@@ -291,7 +440,7 @@ export default function PatientDashboard() {
               >
                 <option value="all">All statuses</option>
                 <option value="not-assessed">Not assessed</option>
-                <option value="complete">Assessment complete</option>
+                <option value="complete">Assessment completed</option>
                 <option value="warning">Safety warning</option>
               </select>
             </div>
@@ -301,12 +450,38 @@ export default function PatientDashboard() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Patient</th>
-                  <th>Bed</th>
-                  <th>MRN</th>
+                  <SortHeader
+                    label="Patient"
+                    sortKey="name"
+                    sort={sort}
+                    onSort={toggleSort}
+                  />
+                  <SortHeader
+                    label="Bed"
+                    sortKey="bed"
+                    sort={sort}
+                    onSort={toggleSort}
+                  />
+                  <SortHeader
+                    label="MRN"
+                    sortKey="mrn"
+                    sort={sort}
+                    onSort={toggleSort}
+                  />
                   <th>Demographics</th>
                   <th>Sepsis Day / Hour</th>
-                  <th>Status</th>
+                  <SortHeader
+                    label="Status"
+                    sortKey="status"
+                    sort={sort}
+                    onSort={toggleSort}
+                  />
+                  <SortHeader
+                    label="Last assessed"
+                    sortKey="assessed"
+                    sort={sort}
+                    onSort={toggleSort}
+                  />
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -314,14 +489,14 @@ export default function PatientDashboard() {
                 {rows.map((item) => {
                   const patient = item.patient;
                   const recommendation = item.latest_recommendation;
-                  const status = statusLabel(recommendation);
+                  const status = assessmentStatus(recommendation);
                   return (
                     <tr
                       key={patient.patient_id}
                       className="row-clickable"
                       onClick={() => openPatient(item)}
                     >
-                      <td className="cell-strong">
+                      <td className="cell-name">
                         {patientName(patient)}
                       </td>
                       <td>{patient.bed_number ?? "—"}</td>
@@ -332,6 +507,9 @@ export default function PatientDashboard() {
                         <span className={`badge badge--${status.tone}`}>
                           {status.label}
                         </span>
+                      </td>
+                      <td className="cell-muted">
+                        {lastAssessed(recommendation)}
                       </td>
                       <td className="cell-action">
                         <button

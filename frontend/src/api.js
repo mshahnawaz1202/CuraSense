@@ -74,6 +74,10 @@ export function login(payload) {
   return request("/auth/login", { method: "POST", body: payload });
 }
 
+export function me(token) {
+  return request("/auth/me", { token });
+}
+
 export function logout(token) {
   return request("/auth/logout", { method: "POST", token });
 }
@@ -98,16 +102,16 @@ export function getHealth() {
 }
 
 // ---------------------------------------------------------------------------
-// Patient states and recommendations
-// (deliberately unauthenticated at this milestone — docs/11)
+// Patient states and recommendations (clinician session required)
 // ---------------------------------------------------------------------------
-export function createPatientState(payload) {
-  return request("/patient-states", { method: "POST", body: payload });
+export function createPatientState(payload, token) {
+  return request("/patient-states", { method: "POST", body: payload, token });
 }
 
-export function createRecommendation(stateId) {
+export function createRecommendation(stateId, token) {
   return request("/recommendations", {
     method: "POST",
     body: { state_id: stateId },
+    token,
   });
 }

@@ -1,9 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import {
-  ArrowLeft,
-  Info,
-  TrendingUp,
-} from "lucide-react";
+import { ArrowLeft, Sparkles, TrendingUp } from "lucide-react";
 import RequireStep from "../../wizard/RequireStep";
 import WizardLayout from "../../wizard/WizardLayout";
 import { useWizard } from "../../wizard/WizardContext";
@@ -21,7 +17,7 @@ function SimulationBody() {
     <WizardLayout
       icon={TrendingUp}
       title="Simulation"
-      subtitle="Forward evaluation of the policy over a requested number of time steps."
+      subtitle="A preview of how the next hours could unfold."
       actions={
         <>
           <button
@@ -44,40 +40,45 @@ function SimulationBody() {
         </>
       }
     >
-      <div className="banner" role="status">
-        <Info size={16} aria-hidden="true" />
-        <span>
-          <strong>Not implemented yet.</strong> The simulation endpoint (Guide
-          Phase 19) is not part of this build, so no forward trajectory can be
-          generated.
+      <div className="preview-banner" role="status">
+        <span className="preview-banner-icon" aria-hidden="true">
+          <Sparkles size={16} />
         </span>
+        <div>
+          <strong>In development</strong>
+          <p>
+            Simulation is on our roadmap. Here is a preview of what this screen
+            will do.
+          </p>
+        </div>
       </div>
 
-      <section className="card">
+      <section className="card card--soft">
         <div className="card-head">
           <div>
             <h2 className="card-title">Run Simulation</h2>
             <p className="card-subtitle">
-              Choose how many hourly steps the policy should be rolled forward.
+              See how the next hours could unfold, one step at a time.
             </p>
           </div>
         </div>
 
-        <div className="placeholder-panel">
-          <TrendingUp size={22} aria-hidden="true" />
-          <h3>Not implemented yet</h3>
-          <p>
-            When the simulation service exists, this screen will show each
-            hourly step, the selected action, safety status and confidence. No
-            result rows are fabricated while the endpoint is unavailable.
+        <div className="preview-panel preview-panel--sim">
+          <span
+            className="preview-illustration preview-illustration--sim"
+            aria-hidden="true"
+          >
+            <TrendingUp size={26} />
+          </span>
+          <h3 className="preview-title">
+            Time-travel your patient&apos;s care
+          </h3>
+          <p className="preview-text">
+            In the next update, you&apos;ll be able to simulate hourly steps to
+            see how different actions change the outcome.
           </p>
         </div>
       </section>
-
-      <p className="footnote">
-        Simulation results are model-based estimates, not clinical predictions
-        of actual outcomes.
-      </p>
     </WizardLayout>
   );
 }

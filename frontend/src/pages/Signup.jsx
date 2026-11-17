@@ -27,6 +27,9 @@ export default function Signup() {
     if (form.password.length < 8) {
       return "Password must be at least 8 characters.";
     }
+    if (!/[A-Za-z]/.test(form.password) || !/[0-9]/.test(form.password)) {
+      return "Password must include at least one letter and one number.";
+    }
     // bcrypt hashes at most 72 bytes; the API rejects longer input outright.
     if (new TextEncoder().encode(form.password).length > 72) {
       return "Password must be at most 72 bytes.";
@@ -138,7 +141,9 @@ export default function Signup() {
               onChange={handleChange}
               required
             />
-            <span className="field-hint">At least 8 characters.</span>
+            <span className="field-hint">
+              At least 8 characters, including a letter and a number.
+            </span>
           </label>
 
           <label className="field">

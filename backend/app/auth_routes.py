@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import psycopg2
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from . import auth_repository
 from .db import get_connection
 from .schemas import ClinicianOut, LoginRequest, SignupRequest, TokenResponse
 from .security import (
     create_access_token,
+    current_clinician,
     dummy_password_hash,
     hash_password,
     verify_password,
@@ -70,6 +71,23 @@ def login(payload: LoginRequest) -> TokenResponse:
             created_at=clinician["created_at"],
         ),
     )
+
+
+@router.get("/me", response_model=ClinicianOut)
+def me(claims: dict = Depends(current_clinician)) -> ClinicianOut:
+    """Verify a bearer token against the account table and return the clinician."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            clinician = auth_repository.find_clinician_by_id(
+                cur, int(claims["sub"])
+            )
+    if clinician is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This account no longer exists",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return ClinicianOut(**clinician)
 
 
 @router.post("/logout")

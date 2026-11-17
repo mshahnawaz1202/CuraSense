@@ -82,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     email = f"verify-{uuid.uuid4().hex[:10]}@example.test"
-    password = "correct-horse-battery"
+    password = "correct-horse-battery-9"
     full_name = "Verify Script"
 
     print(f"CuraSense — auth verification against {args.base_url}")
@@ -125,6 +125,17 @@ def main(argv: list[str] | None = None) -> int:
             {"email": f"short-{uuid.uuid4().hex[:6]}@example.test", "password": "short"},
         )
         equal(status, 422, "password shorter than 8 characters → 422")
+
+        status, body = call(
+            args.base_url,
+            "POST",
+            "/auth/signup",
+            {
+                "email": f"weak-{uuid.uuid4().hex[:6]}@example.test",
+                "password": "onlyletters",
+            },
+        )
+        equal(status, 422, "password without a number → 422")
 
         section("2. Stored credential is a bcrypt hash")
         with get_connection() as conn:
@@ -174,7 +185,15 @@ def main(argv: list[str] | None = None) -> int:
             check(isinstance(body.get(field), int), f"stats.{field} is an integer", str(body.get(field)))
         check(body.get("clinicians", 0) >= 1, "clinician count includes the new account", str(body.get("clinicians")))
 
-        section("5. POST /auth/logout")
+        section("5. GET /auth/me is token-gated")
+        status, body = call(args.base_url, "GET", "/auth/me")
+        equal(status, 401, "no token → 401")
+
+        status, body = call(args.base_url, "GET", "/auth/me", token=token)
+        equal(status, 200, "valid token → 200")
+        equal(body.get("email"), email, "me returns the signed-in clinician")
+
+        section("6. POST /auth/logout")
         status, body = call(args.base_url, "POST", "/auth/logout", token=token)
         equal(status, 200, "logout → 200")
         equal(body.get("status"), "logged_out", "logout acknowledges the client-side discard")

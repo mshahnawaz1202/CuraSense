@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, GitCompare, Info } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleCheck, GitCompare } from "lucide-react";
 import RequireStep from "../../wizard/RequireStep";
 import WizardLayout from "../../wizard/WizardLayout";
 import { useWizard } from "../../wizard/WizardContext";
@@ -8,7 +8,17 @@ import { rankedActions } from "../../recommendation";
 function CounterfactualBody() {
   const navigate = useNavigate();
   const { recommendation, completeStep } = useWizard();
-  const actions = rankedActions(recommendation.action_values);
+  const actions = rankedActions(recommendation.action_values).map(
+    (action, index) => ({ ...action, rank: index + 1 }),
+  );
+
+  const recommendedAction =
+    actions.find((action) => action.label === recommendation.action_label) ??
+    actions[0] ??
+    null;
+  const otherActions = recommendedAction
+    ? actions.filter((action) => action.id !== recommendedAction.id)
+    : actions;
 
   function handleNext() {
     completeStep(4);
@@ -43,14 +53,6 @@ function CounterfactualBody() {
         </>
       }
     >
-      <div className="banner">
-        <Info size={16} aria-hidden="true" />
-        <span>
-          Model-based policy analysis — not causal proof that an alternative
-          would change the clinical outcome.
-        </span>
-      </div>
-
       <section className="card">
         <div className="card-head">
           <div>
@@ -63,48 +65,69 @@ function CounterfactualBody() {
           <span className="badge badge--neutral">{actions.length} actions</span>
         </div>
 
+        {recommendedAction && (
+          <section className="recommend-card" aria-label="Recommended action">
+            <div className="recommend-main">
+              <span className="recommend-check" aria-hidden="true">
+                <CircleCheck size={19} />
+              </span>
+              <div className="recommend-copy">
+                <span className="recommend-eyebrow">Recommended</span>
+                <span className="recommend-action">
+                  {recommendedAction.label}
+                </span>
+              </div>
+            </div>
+
+            <div className="recommend-metric">
+              <span className="dose-label">IV fluid</span>
+              <span className="recommend-metric-value">
+                Level {recommendedAction.iv}
+              </span>
+            </div>
+
+            <div className="recommend-metric">
+              <span className="dose-label">Vasopressor</span>
+              <span className="recommend-metric-value">
+                Level {recommendedAction.vaso}
+              </span>
+            </div>
+
+            <div className="recommend-value">
+              <span className="dose-label">Policy value</span>
+              <span className="recommend-value-number">
+                {recommendedAction.value.toFixed(4)}
+              </span>
+            </div>
+          </section>
+        )}
+
         <div className="ranked-list" role="list">
           <div className="ranked-row ranked-row--header" aria-hidden="true">
             <span className="rank-index">#</span>
             <span>Action</span>
+            <span className="rank-col">IV fluid</span>
+            <span className="rank-col">Vasopressor</span>
             <span className="rank-value">Policy value</span>
-            <span />
           </div>
 
-          {actions.map((action, index) => {
-            const recommended = action.label === recommendation.action_label;
-            return (
-              <div
-                key={action.id}
-                className={`ranked-row${
-                  recommended ? " ranked-row--recommended" : ""
+          {otherActions.map((action) => (
+            <div key={action.id} className="ranked-row" role="listitem">
+              <span className="rank-index">{action.rank}</span>
+              <span className="cell-strong">{action.label}</span>
+              <span className="rank-dose">{action.iv}</span>
+              <span className="rank-dose">{action.vaso}</span>
+              <span
+                className={`rank-value${
+                  action.value < 0 ? " rank-value--negative" : ""
                 }`}
-                role="listitem"
               >
-                <span className="rank-index">{index + 1}</span>
-                <span className="rank-action">
-                  <span className="cell-strong">{action.label}</span>
-                  <span className="cell-muted">
-                    IV level {action.iv} · Vasopressor level {action.vaso}
-                  </span>
-                </span>
-                <span className="rank-value">{action.value.toFixed(4)}</span>
-                {recommended ? (
-                  <span className="badge badge--safe">Recommended</span>
-                ) : (
-                  <span />
-                )}
-              </div>
-            );
-          })}
+                {action.value.toFixed(4)}
+              </span>
+            </div>
+          ))}
         </div>
       </section>
-
-      <p className="footnote">
-        Values are the frozen policy's estimated action values (Q-values) for
-        this patient state. Higher values indicate the policy's stated
-        preference, not a predicted clinical benefit.
-      </p>
     </WizardLayout>
   );
 }

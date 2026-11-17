@@ -16,7 +16,7 @@ from contextlib import asynccontextmanager
 
 import numpy as np
 import psycopg2
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -25,8 +25,8 @@ from . import model_service, repository, safety
 from .auth_routes import router as auth_router
 from .dashboard_routes import router as dashboard_router
 from .db import get_connection, load_env
-from .notes import UNSAFE_NOTE
 from .patients_routes import router as patients_router
+from .security import current_clinician
 from .schemas import (
     PatientStateCreated,
     PatientStateIn,
@@ -124,7 +124,10 @@ def health_check():
 
 
 @app.post("/patient-states", status_code=201, response_model=PatientStateCreated)
-def create_patient_state(payload: PatientStateIn):
+def create_patient_state(
+    payload: PatientStateIn,
+    _: dict = Depends(current_clinician),
+):
     """Validate and store one patient state (UC-01, FR-01–FR-06)."""
     try:
         with get_connection() as conn:
@@ -159,7 +162,10 @@ def create_patient_state(payload: PatientStateIn):
 
 
 @app.post("/recommendations", response_model=RecommendationOut)
-def create_recommendation(payload: RecommendationRequest) -> RecommendationOut:
+def create_recommendation(
+    payload: RecommendationRequest,
+    _: dict = Depends(current_clinician),
+) -> RecommendationOut:
     """Return the deterministic policy action for a stored state (UC-02 core slice).
 
     Safety is the basic level-jump check. Its baseline is the
@@ -225,7 +231,6 @@ def create_recommendation(payload: RecommendationRequest) -> RecommendationOut:
         flag_reason=safety_result["flag_reason"],
         safety_baseline=safety_result["safety_baseline"],
         created_at=created_at,
-        note=UNSAFE_NOTE,
     )
 
 
@@ -292,5 +297,4 @@ def _to_response(
         flag_reason=safety_result["flag_reason"],
         safety_baseline=safety_result["safety_baseline"],
         created_at=recommendation["created_at"],
-        note=UNSAFE_NOTE,
     )

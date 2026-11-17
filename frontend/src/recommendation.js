@@ -32,6 +32,36 @@ export function safetyState(recommendation) {
   };
 }
 
+// Dashboard-facing assessment status. Only three states exist in the stored
+// data, so no "critical" category is invented here. A stored recommendation is
+// always a completed assessment; the baseline only affects the safety check.
+export function assessmentStatus(recommendation) {
+  if (!recommendation) {
+    return {
+      label: "Not assessed",
+      tone: "neutral",
+      title: "No recommendation has been generated for this patient yet.",
+    };
+  }
+  if (!recommendation.is_safe) {
+    return {
+      label: "Safety warning",
+      tone: "flag",
+      title:
+        recommendation.flag_reason ||
+        "The level-jump check flagged this recommendation.",
+    };
+  }
+  return {
+    label: "Assessment completed",
+    tone: "safe",
+    title:
+      recommendation.safety_baseline === "none"
+        ? "A recommendation was generated. No earlier recommendation exists yet, so the level-jump check had no baseline."
+        : "The level-jump check passed against the previous recommendation. Basic check only — not clinically validated.",
+  };
+}
+
 export function confidenceState(recommendation) {
   const score = recommendation?.confidence_score;
   if (typeof score !== "number") {

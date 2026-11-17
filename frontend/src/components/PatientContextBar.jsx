@@ -1,6 +1,5 @@
 import { RefreshCw } from "lucide-react";
 import { formatDateTime } from "../format";
-import { useModelInfo } from "../modelInfo";
 import { useWizard } from "../wizard/WizardContext";
 
 function first(...values) {
@@ -10,7 +9,6 @@ function first(...values) {
 }
 
 export default function PatientContextBar() {
-  const { version } = useModelInfo();
   const {
     patient,
     draft,
@@ -53,16 +51,13 @@ export default function PatientContextBar() {
       <div className="context-left">
         <span className="pulse-dot" aria-hidden="true" />
         <span className="context-strong">
-          Bed {bed ?? "—"} · ICU (MIMIC #{mimicId ?? "—"})
+          Bed {bed ?? "—"} · ICU · MRN #{mimicId ?? "—"}
         </span>
         <span className="context-muted">{demographics}</span>
         <span className="context-pill">{sepsisClock}</span>
       </div>
 
       <div className="context-right">
-        <span className="context-policy">
-          POLICY ENGINE: DRL Policy{version ? ` · ${version}` : ""}
-        </span>
         {detailError && (
           <span className="context-error" title={detailError}>
             Refresh failed

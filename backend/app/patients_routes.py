@@ -13,7 +13,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from . import repository, safety
 from .db import get_connection
-from .notes import UNSAFE_NOTE
 from .schemas import (
     PatientDetailResponse,
     PatientListItem,
@@ -88,6 +87,7 @@ def list_patients(_: dict = Depends(current_clinician)) -> PatientListResponse:
                         is_safe=bool(result["is_safe"]),
                         flag_reason=result["flag_reason"],
                         safety_baseline=result["safety_baseline"],
+                        created_at=row["recommendation_created_at"],
                     )
                 items.append(
                     PatientListItem(
@@ -130,7 +130,6 @@ def get_patient(
                     flag_reason=result["flag_reason"],
                     safety_baseline=result["safety_baseline"],
                     created_at=row["recommendation_created_at"],
-                    note=UNSAFE_NOTE,
                 )
 
     return PatientDetailResponse(

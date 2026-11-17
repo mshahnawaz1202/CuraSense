@@ -8,10 +8,10 @@ then, from the repository root:
     backend\\venv\\Scripts\\python.exe backend\\checks\\verify_api.py
 
 Covered: 201 happy path, 422 (field range, missing field, naive timestamp,
-duplicate patient+timestamp), 404 unknown state, 200 recommendation with the
-disclaimer note and all 25 Q-values, idempotent re-post, and a full 12-hour
-history window. Test patients use ids 990000000-990999999 and are deleted at the
-end unless --keep is passed.
+duplicate patient+timestamp), 404 unknown state, 200 recommendation with all
+25 Q-values, idempotent re-post, and a full 12-hour history window. Test
+patients use ids 990000000-990999999 and are deleted at the end unless --keep
+is passed.
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ STATE_TEMPLATE = {
 
 # Module-level tally instead of a report object: the script is a single run.
 _TALLY: dict = {"passed": 0, "failed": []}
+_TOKEN: str | None = None
 
 
 def check(ok: bool, label: str, detail: str = "") -> bool:
@@ -67,11 +68,14 @@ def section(title: str) -> None:
 
 def call(base_url: str, method: str, path: str, payload=None) -> tuple[int, dict]:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if _TOKEN:
+        headers["Authorization"] = f"Bearer {_TOKEN}"
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}{path}",
         data=data,
         method=method,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
@@ -116,6 +120,8 @@ def cleanup() -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify the Phase 8 endpoints over HTTP.")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--email", default="shahnawaz@clinician.com")
+    parser.add_argument("--password", default="shahnawaz1212")
     parser.add_argument("--keep", action="store_true", help="Keep test rows for inspection.")
     args = parser.parse_args(argv)
 
@@ -125,11 +131,43 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"CuraSense — Phase 8 API verification against {args.base_url}")
 
+    global _TOKEN
+
     try:
-        section("0. Liveness")
+        section("0. Authentication")
         status, body = call(args.base_url, "GET", "/health")
         equal(status, 200, "GET /health → 200")
         equal(body.get("phase"), 8, "health reports phase 8")
+
+        status, body = call(
+            args.base_url,
+            "POST",
+            "/auth/login",
+            {"email": args.email, "password": args.password},
+        )
+        if status != 200:
+            print(f"ERROR: login failed ({status}): {body}")
+            return 1
+        _TOKEN = body.get("access_token")
+        check(bool(_TOKEN), "clinician session established")
+
+        # Writes must reject anonymous callers now that clinical endpoints are gated.
+        _TOKEN = None
+        status, _ = call(
+            args.base_url,
+            "POST",
+            "/patient-states",
+            {"patient_id": patient_a, **STATE_TEMPLATE, "timestamp": now.isoformat()},
+        )
+        equal(status, 401, "anonymous write → 401")
+        status, login_body = call(
+            args.base_url,
+            "POST",
+            "/auth/login",
+            {"email": args.email, "password": args.password},
+        )
+        _TOKEN = login_body.get("access_token")
+        check(bool(_TOKEN), "clinician session restored")
 
         section("1. POST /patient-states — happy path")
         payload = {"patient_id": patient_a, **STATE_TEMPLATE, "timestamp": now.isoformat()}
@@ -174,9 +212,6 @@ def main(argv: list[str] | None = None) -> int:
         values = body.get("action_values") or {}
         equal(len(values), 25, "action_values covers all 25 actions")
         equal(sorted(values, key=int), [str(i) for i in range(25)], "action_values keys are 0..24")
-
-        note = body.get("note", "")
-        check("not passed safety validation" in note, "response carries the disclaimer note", note[:70] + "...")
 
         best = max(values, key=lambda key: values[key])
         equal(best, str(iv_level * 5 + vaso_level), "recommended action is the arg-max Q-value")

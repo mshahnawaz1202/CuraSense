@@ -24,9 +24,9 @@ if str(BACKEND_DIR) not in sys.path:
 from app.db import get_connection, load_env  # noqa: E402
 from app.security import BCRYPT_MAX_BYTES, hash_password  # noqa: E402
 
-DEFAULT_EMAIL = "clinician@curasense.com"
-DEFAULT_PASSWORD = "clinician#2712"
-DEFAULT_NAME = "M.Shah Nawaz"
+DEFAULT_EMAIL = "shahnawaz@clinician.com"
+DEFAULT_PASSWORD = "shahnawaz1212"
+DEFAULT_NAME = "Muhammad Shahnawaz"
 
 
 def parse_args() -> argparse.Namespace:
