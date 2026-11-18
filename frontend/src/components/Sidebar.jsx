@@ -29,9 +29,7 @@ export default function Sidebar({ open = false, onNavigate }) {
 
   return (
     <aside className={`sidebar${open ? " sidebar--open" : ""}`}>
-      <div className="sidebar-logo">
-        <Logo variant="sidebar" to="/dashboard" />
-      </div>
+      <Logo variant="sidebar" to="/dashboard" />
       <nav aria-label="Primary">
         <NavLink
           to="/dashboard"
@@ -40,7 +38,7 @@ export default function Sidebar({ open = false, onNavigate }) {
             `nav-item${isActive ? " nav-item--active" : ""}`
           }
         >
-          <LayoutGrid size={18} aria-hidden="true" />
+          <LayoutGrid size={18} strokeWidth={1.8} aria-hidden="true" />
           <span className="nav-label">Patient Dashboard</span>
         </NavLink>
 
@@ -49,7 +47,7 @@ export default function Sidebar({ open = false, onNavigate }) {
           onClick={startNewPatient}
           className={`nav-item${inAddPatient ? " nav-item--active" : ""}`}
         >
-          <UserPlus size={18} aria-hidden="true" />
+          <UserPlus size={18} strokeWidth={1.8} aria-hidden="true" />
           <span className="nav-label">Add New Patient</span>
         </button>
       </nav>

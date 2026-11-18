@@ -14,6 +14,7 @@ export default function Login() {
   });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [forgotNote, setForgotNote] = useState(false);
 
   const requested =
     typeof location.state?.from === "string" ? location.state.from : "";
@@ -58,8 +59,10 @@ export default function Login() {
       <section className="auth-card">
         <Logo variant="auth" />
 
-        <h1 className="auth-title">Clinician Log In</h1>
-        <p className="auth-subtitle">Access the CuraSense clinical dashboard.</p>
+        <h1 className="auth-title">Welcome Back</h1>
+        <p className="auth-subtitle">
+          Good to see you again. Sign in to pick up right where you left off.
+        </p>
 
         {location.state?.registered && (
           <p className="auth-note">
@@ -89,9 +92,21 @@ export default function Login() {
             />
           </label>
 
-          <label className="field">
-            <span className="field-label">Password</span>
+          <div className="field">
+            <span className="field-label-row">
+              <label className="field-label" htmlFor="login-password">
+                Password
+              </label>
+              <button
+                type="button"
+                className="field-link"
+                onClick={() => setForgotNote(true)}
+              >
+                Forgot password?
+              </button>
+            </span>
             <input
+              id="login-password"
               className="input"
               name="password"
               type="password"
@@ -100,7 +115,13 @@ export default function Login() {
               onChange={handleChange}
               required
             />
-          </label>
+            {forgotNote && (
+              <span className="field-hint">
+                Password recovery is coming soon. Ask an administrator to reset
+                it for now.
+              </span>
+            )}
+          </div>
 
           <button
             type="submit"

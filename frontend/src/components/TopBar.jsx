@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, Info, LogOut, Menu } from "lucide-react";
+import { ChevronRight, LogOut, Menu, Stethoscope } from "lucide-react";
 import * as api from "../api";
 import { clearSession, loadSession } from "../auth";
 import { displayName, initials } from "../format";
@@ -56,7 +56,7 @@ export default function TopBar({ onOpenMenu }) {
       </nav>
 
       <span className="mode-pill">
-        <Info size={13} aria-hidden="true" />
+        <Stethoscope size={14} aria-hidden="true" />
         Clinical Decision Support
       </span>
 
@@ -76,14 +76,16 @@ export default function TopBar({ onOpenMenu }) {
           className="logout-button"
           onClick={handleLogout}
           disabled={leaving}
-          title={leaving ? "Signing out…" : "Sign out"}
-          aria-label={leaving ? "Signing out" : "Sign out"}
+          aria-label={leaving ? "Signing out" : "Log out"}
         >
           <LogOut
-            size={16}
+            size={15}
             aria-hidden="true"
             className={leaving ? "spin" : undefined}
           />
+          <span className="logout-label">
+            {leaving ? "Signing out…" : "Log out"}
+          </span>
         </button>
       </div>
     </header>

@@ -56,9 +56,9 @@ export default function WizardStepper({ onNavigate }) {
           >
             <span className="step-circle">
               {done ? (
-                <Check size={15} aria-hidden="true" />
+                <Check size={15} strokeWidth={2.2} aria-hidden="true" />
               ) : (
-                <Icon size={15} aria-hidden="true" />
+                <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
               )}
             </span>
             <span className="step-label">{step.label}</span>
