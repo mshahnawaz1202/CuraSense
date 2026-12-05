@@ -1,12 +1,12 @@
-import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, LogOut, Menu, Stethoscope } from "lucide-react";
-import * as api from "../api";
-import { clearSession, loadSession } from "../auth";
+import { ChevronRight, Menu, Stethoscope } from "lucide-react";
+import { loadSession } from "../auth";
 import { displayName, initials } from "../format";
 
 const BREADCRUMBS = {
   "/dashboard": "Dashboard",
+  "/profile": "Profile",
+  "/profile/reset-password": "Reset Password",
   "/wizard/add": "Add Patient",
   "/wizard/confirm": "Confirm Details",
   "/wizard/recommendation": "Recommendation",
@@ -18,25 +18,10 @@ const BREADCRUMBS = {
 export default function TopBar({ onOpenMenu }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [leaving, setLeaving] = useState(false);
   const session = loadSession();
   const clinician = session?.clinician ?? null;
 
   const crumb = BREADCRUMBS[location.pathname] ?? "Dashboard";
-  const firstName =
-    clinician?.full_name?.trim().split(/\s+/)[0] || displayName(clinician);
-
-  async function handleLogout() {
-    setLeaving(true);
-    try {
-      if (session?.token) await api.logout(session.token);
-    } catch {
-      // Tokens are stateless: a failed call still means drop the client copy.
-    } finally {
-      clearSession();
-      navigate("/login", { replace: true });
-    }
-  }
 
   return (
     <header className="topbar">
@@ -57,34 +42,19 @@ export default function TopBar({ onOpenMenu }) {
 
       <span className="mode-pill">
         <Stethoscope size={14} aria-hidden="true" />
-        Clinical Decision Support
+        Sepsis Decision Support
       </span>
 
       <div className="topbar-right">
-        <div className="topbar-clinician">
-          <span className="avatar" aria-hidden="true">
-            {initials(clinician)}
-          </span>
-          <span className="clinician-meta">
-            <span className="clinician-greeting">Welcome,</span>
-            <span className="clinician-name">{firstName}</span>
-          </span>
-        </div>
-
         <button
           type="button"
-          className="logout-button"
-          onClick={handleLogout}
-          disabled={leaving}
-          aria-label={leaving ? "Signing out" : "Log out"}
+          className="avatar-button"
+          onClick={() => navigate("/profile")}
+          aria-label={`Open profile for ${displayName(clinician)}`}
+          title="Open profile"
         >
-          <LogOut
-            size={15}
-            aria-hidden="true"
-            className={leaving ? "spin" : undefined}
-          />
-          <span className="logout-label">
-            {leaving ? "Signing out…" : "Log out"}
+          <span className="avatar" aria-hidden="true">
+            {initials(clinician)}
           </span>
         </button>
       </div>
