@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CuraSense — Your code</title>
+<style>
+  :root {
+    --bg: #eef2f7;
+    --card-bg: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-text: #ffffff;
+    --code-bg: #f8fafc;
+    --code-border: #dbe3ef;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1220;
+      --card-bg: #111a2b;
+      --border: #22304a;
+      --text: #e5edf9;
+      --muted: #93a2b8;
+      --code-bg: #0e1626;
+      --code-border: #2a3a58;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    color: var(--text);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .wrap {
+    min-height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+  .card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 28px;
+    text-align: center;
+  }
+  .brand {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .tagline {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 24px;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 20px;
+    font-weight: 600;
+  }
+  .code {
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: 8px;
+    background: var(--code-bg);
+    border: 1px solid var(--code-border);
+    border-radius: 10px;
+    padding: 16px 12px;
+    margin-bottom: 18px;
+    user-select: all;
+    word-break: break-all;
+  }
+  button#copyBtn {
+    width: 100%;
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-text);
+    cursor: pointer;
+  }
+  button#copyBtn:active { opacity: 0.85; }
+  button#copyBtn.copied { background: #16a34a; }
+  .hint {
+    margin-top: 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .missing {
+    font-size: 14px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="brand">CuraSense</div>
+      <div class="tagline">Clinical Decision Support</div>
+      <h1 id="heading">Your one-time code</h1>
+
+      <div id="codeBox" class="code" aria-live="polite"></div>
+
+      <button id="copyBtn" type="button">Copy code</button>
+      <div class="hint" id="hint">Click the button above, then paste the code into CuraSense.</div>
+    </div>
+  </div>
+
+<script>
+  // The code travels in the URL fragment (#code=123456), not the query
+  // string or request path, so it is never sent to any server, never
+  // appears in server access logs, and is not fetched or consumed by
+  // email-provider link-scanning bots.
+  function getCodeFromHash() {
+    var hash = window.location.hash || "";
+    var match = hash.match(/code=([0-9A-Za-z-]+)/);
+    return match ? match[1] : null;
+  }
+
+  var code = getCodeFromHash();
+  var codeBox = document.getElementById("codeBox");
+  var copyBtn = document.getElementById("copyBtn");
+  var hint = document.getElementById("hint");
+  var heading = document.getElementById("heading");
+
+  if (!code) {
+    heading.textContent = "No code found";
+    codeBox.remove();
+    copyBtn.remove();
+    hint.textContent = "Open this link directly from the email you received.";
+  } else {
+    codeBox.textContent = code;
+
+    var alreadyCopied = false;
+
+    async function copyCode(isAutomaticAttempt) {
+      if (alreadyCopied) {
+        return;
+      }
+      var copied = false;
+      try {
+        await navigator.clipboard.writeText(code);
+        copied = true;
+      } catch (err) {
+        // Fallback for older/locked-down browsers without Clipboard API access.
+        // Selecting text programmatically requires the page to be visible and
+        // interactive, so this fallback is only attempted on a real click.
+        if (!isAutomaticAttempt) {
+          try {
+            var range = document.createRange();
+            range.selectNodeContents(codeBox);
+            var selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            copied = document.execCommand("copy");
+            selection.removeAllRanges();
+          } catch (fallbackErr) {
+            copied = false;
+          }
+        }
+      }
+
+      if (copied) {
+        alreadyCopied = true;
+        copyBtn.textContent = "Copied!";
+        copyBtn.classList.add("copied");
+        hint.textContent = "Code copied. You can now paste it into CuraSense.";
+      } else if (!isAutomaticAttempt) {
+        hint.textContent = "Could not copy automatically — select the code above and copy it manually.";
+      }
+      // A failed *automatic* attempt stays silent: the visible button is
+      // simply left in its normal state, ready for one real click.
+    }
+
+    copyBtn.addEventListener("click", function () {
+      copyCode(false);
+    });
+
+    // Try to copy the instant the page opens. Browsers that treat the link
+    // click that brought the user here as sufficient "user activation" will
+    // allow this to succeed silently — in that case the person only ever
+    // clicked once, in the email itself, and the code is already on their
+    // clipboard by the time this page is visible. Browsers that require a
+    // fresh, direct click on this page will reject it; the visible button
+    // above is the fallback for that case.
+    window.addEventListener("load", function () {
+      copyCode(true);
+    });
+  }
+</script>
+</body>
+</html>
