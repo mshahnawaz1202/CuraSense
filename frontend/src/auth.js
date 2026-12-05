@@ -14,6 +14,10 @@ export function loadSession() {
   return { token, clinician: readClinician() };
 }
 
+export function updateClinician(clinician) {
+  sessionStorage.setItem(CLINICIAN_KEY, JSON.stringify(clinician ?? null));
+}
+
 function readClinician() {
   try {
     const stored = sessionStorage.getItem(CLINICIAN_KEY);

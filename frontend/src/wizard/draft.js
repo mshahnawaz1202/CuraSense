@@ -14,28 +14,32 @@ export const PATIENT_FIELDS = [
     maxLength: 120,
     autoComplete: "name",
     icon: "user",
+    lettersOnly: true,
     tip: "Enter the patient's full name exactly as it appears on the medical record.",
   },
   {
     name: "bed_number",
     label: "Bed number",
     type: "text",
-    placeholder: "e.g. ICU-04",
-    maxLength: 32,
+    prefix: "ICU-",
+    placeholder: "e.g. 04",
+    maxLength: 6,
     autoComplete: "off",
     icon: "bed",
-    tip: "The ICU bed or bay identifier. Use the label shown on the bedside board.",
+    digitsOnly: true,
+    tip: "The ICU bed or bay identifier. Only digits follow the fixed ICU- prefix.",
   },
   {
     name: "patient_id",
     label: "Medical record number (MRN)",
-    type: "number",
-    min: 1,
-    max: 2147483647,
-    integer: true,
-    placeholder: "e.g. 318",
+    type: "text",
+    prefix: "#",
+    placeholder: "e.g. 900001",
+    maxLength: 6,
     icon: "hash",
-    tip: "The unique medical record number assigned by the hospital. It links every assessment to the same patient.",
+    digitsOnly: true,
+    mrnLength: 6,
+    tip: "The unique six-digit medical record number assigned by the hospital. It links every assessment to the same patient.",
   },
   {
     name: "age",
@@ -47,6 +51,7 @@ export const PATIENT_FIELDS = [
     unit: "years",
     placeholder: "e.g. 64",
     icon: "cake",
+    tip: "Patient age in completed years at the time of this assessment.",
   },
   {
     name: "sex",
@@ -195,6 +200,35 @@ function numberLabel(value) {
   return Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
+// Reject characters the field does not accept before they reach the draft.
+// Numeric inputs use type="text" so the browser's spinner arrows and the
+// number input's "e"/"+" shortcuts are never available.
+export function sanitizeFieldValue(field, rawValue) {
+  if (!field) return rawValue;
+  const raw = String(rawValue ?? "");
+
+  if (field.digitsOnly) {
+    const digits = raw.replace(/\D/g, "").slice(0, field.maxLength ?? 12);
+    if (field.prefix === "ICU-") return digits ? `ICU-${digits}` : "";
+    return digits;
+  }
+
+  if (field.lettersOnly) {
+    return raw.replace(/[^A-Za-z .'-]/g, "");
+  }
+
+  if (field.type === "number") {
+    if (field.integer) return raw.replace(/\D/g, "");
+    const cleaned = raw.replace(/[^\d.]/g, "");
+    const parts = cleaned.split(".");
+    return parts.length > 2
+      ? `${parts[0]}.${parts.slice(1).join("")}`
+      : cleaned;
+  }
+
+  return raw;
+}
+
 // Returns { fieldName: message }. An empty object means the draft is valid.
 export function validateDraft(draft) {
   const errors = {};
@@ -211,6 +245,32 @@ export function validateDraft(draft) {
     if (field.type === "select") {
       if (!field.options.includes(text)) {
         errors[field.name] = `Select a valid ${field.label.toLowerCase()}.`;
+      }
+      continue;
+    }
+
+    if (field.mrnLength) {
+      if (!/^\d+$/.test(text)) {
+        errors[field.name] = "MRN must contain digits only.";
+      } else if (text.length !== field.mrnLength) {
+        errors[field.name] = `MRN must be exactly ${field.mrnLength} digits.`;
+      }
+      continue;
+    }
+
+    if (field.prefix === "ICU-") {
+      if (!/^ICU-\d+$/.test(text)) {
+        errors[field.name] = "Bed number must contain only digits after ICU-.";
+      }
+      continue;
+    }
+
+    if (field.lettersOnly) {
+      if (!/^[A-Za-z][A-Za-z .'-]*$/.test(text)) {
+        errors[field.name] = `${field.label} must use English letters only.`;
+      }
+      if (field.maxLength && text.length > field.maxLength) {
+        errors[field.name] = `Must be ${field.maxLength} characters or fewer.`;
       }
       continue;
     }
@@ -251,6 +311,14 @@ export function draftSignature(draft) {
   );
 }
 
+// True when every editable field still matches the stored patient. Used by the
+// Edit Patient Details flow to decide between reusing the existing
+// recommendation and generating a new one.
+export function draftsEqual(left, right) {
+  if (!left || !right) return false;
+  return draftSignature(left) === draftSignature(right);
+}
+
 export function toStatePayload(draft, timestamp) {
   return {
     patient_id: Number(draft.patient_id),
@@ -284,7 +352,13 @@ export function prefillDraft(source) {
   const values = {
     full_name: patient.full_name,
     bed_number: patient.bed_number,
-    patient_id: patient.patient_id,
+    // The database stores the MRN as a number, so a leading zero would be lost.
+    // Restore the six-digit form so editing an existing patient keeps passing
+    // the same exactly-six-digits rule used when adding one.
+    patient_id:
+      patient.patient_id != null
+        ? String(patient.patient_id).padStart(6, "0")
+        : null,
     age: patient.age,
     sex: patient.sex,
     weight_kg: patient.weight_kg,
