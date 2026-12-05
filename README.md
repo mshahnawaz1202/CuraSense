@@ -40,7 +40,7 @@ The following clinician workflows are supported in this build:
 | **Reset Password** | Old Password → New Password → Confirm New Password flow; max 2 incorrect old-password attempts per calendar day; lockout until next day after 2 failures; exact inline error `Password does not match.`; success redirects to Dashboard |
 | **Profile Management** | View clinician details (full name, email, member since, clinician ID); avatar navigation to security settings; logout moved to Profile page only; verified session badge |
 | **Signup & Login** | Gmail-only email validation; password strength (min 8 chars, letter + number); "Suggest Password" field with Generate/Use buttons; larger input text and native `autocomplete` attributes on auth pages; English-only full name restriction |
-| **Recommendation Workflow** | Add patient → Confirm Details → Generate recommendation; View recommendation with assessment summary, status editing, and notes; "Physiological Trajectory" chart removed; improved content layout and scrolling; counterfactual, explanation, and simulation steps available in workflow navigation |
+| **Recommendation Workflow** | Add patient → Confirm Details → Generate recommendation; View recommendation with assessment summary, status editing, and notes; dosage ranges displayed alongside level categories (IV fluid: 0–>1000 mL/hr crystalloid; Vasopressor: 0–>0.40 mcg/kg/min NE-equiv); "Physiological Trajectory" chart removed; improved content layout and scrolling; counterfactual, explanation, and simulation steps available in workflow navigation |
 
 ### GUI Polish Scope (included)
 
@@ -51,6 +51,22 @@ The following clinician workflows are supported in this build:
 - Dashboard stat-card load/count-up animations (< 500ms, cubic-bezier, non-looping)
 - Calm hover animations on clickable stat cards
 - Recommendation page without "Physiological Trajectory" chart; improved content scrolling
+- Dosage ranges displayed alongside level categories on Recommendation page:
+  IV fluid: 0–>1000 mL/hr crystalloid (Levels 0–4)
+  Vasopressor: 0–>0.40 mcg/kg/min NE-equiv (Levels 0–4)
+  With disclaimer: actual prescribed rates must be determined by clinician in EMR
+
+#### Dosage Range Table
+
+| Level | IV Fluid (mL/hr crystalloid) | Vasopressor (mcg/kg/min NE-equiv) |
+|------|------------------------------|-----------------------------------|
+| **0** | 0 (no infusion) | 0 (no vasopressor) |
+| **1** | 1–250 | >0 to 0.10 |
+| **2** | 251–500 | >0.10 to 0.20 |
+| **3** | 501–1000 | >0.20 to 0.40 |
+| **4** | >1000 | >0.40 |
+
+*Levels are model-defined intensity categories. Actual prescribed infusion rates must be determined by the clinician in the EMR based on patient weight, condition, and clinical judgment.*
 
 ### Feature Scope (included)
 
