@@ -4,6 +4,21 @@ import { Loader2 } from "lucide-react";
 import * as api from "../api";
 import { saveSession } from "../auth";
 import Logo from "../components/Logo";
+import PasswordField from "../components/PasswordField";
+import SuggestPassword from "../components/SuggestPassword";
+import {
+  FULL_NAME_PATTERN,
+  generateStrongPassword,
+  validateEmail,
+  validateFullName,
+  validatePassword,
+} from "../validation";
+
+function confirmError(password, confirm) {
+  if (!confirm) return "Confirm password is required.";
+  if (confirm !== password) return "Passwords do not match.";
+  return null;
+}
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -13,38 +28,68 @@ export default function Signup() {
     password: "",
     confirm: "",
   });
+  const [touched, setTouched] = useState({});
+  const [suggested, setSuggested] = useState(() => generateStrongPassword());
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  function handleChange(event) {
-    setForm({ ...form, [event.target.name]: event.target.value });
+  const errors = {
+    full_name: validateFullName(form.full_name),
+    email: validateEmail(form.email),
+    password: validatePassword(form.password),
+    confirm: confirmError(form.password, form.confirm),
+  };
+
+  function visibleError(name) {
+    if (!errors[name]) return undefined;
+    if (touched[name]) return errors[name];
+    return String(form[name] ?? "").trim() ? errors[name] : undefined;
   }
 
-  function validate() {
-    if (!form.full_name.trim()) {
-      return "Full name is required.";
-    }
-    if (form.password.length < 8) {
-      return "Password must be at least 8 characters.";
-    }
-    if (!/[A-Za-z]/.test(form.password) || !/[0-9]/.test(form.password)) {
-      return "Password must include at least one letter and one number.";
-    }
-    // bcrypt hashes at most 72 bytes; the API rejects longer input outright.
-    if (new TextEncoder().encode(form.password).length > 72) {
-      return "Password must be at most 72 bytes.";
-    }
-    if (form.password !== form.confirm) {
-      return "Passwords do not match.";
-    }
-    return null;
+  function handleChange(event) {
+    const { name, value } = event.target;
+    setForm((previous) => ({
+      ...previous,
+      // Names are restricted to English characters as the clinician types.
+      [name]:
+        name === "full_name"
+          ? value.replace(/[^A-Za-z .'-]/g, "")
+          : value,
+    }));
+  }
+
+  function handleBlur(event) {
+    setTouched((previous) => ({ ...previous, [event.target.name]: true }));
+  }
+
+  function useSuggested() {
+    setForm((previous) => ({
+      ...previous,
+      password: suggested,
+      confirm: suggested,
+    }));
+    setTouched((previous) => ({
+      ...previous,
+      password: true,
+      confirm: true,
+    }));
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const problem = validate();
-    if (problem) {
-      setError(problem);
+    setTouched({
+      full_name: true,
+      email: true,
+      password: true,
+      confirm: true,
+    });
+
+    if (Object.values(errors).some(Boolean)) {
+      setError("Please fix the highlighted fields before creating the account.");
+      return;
+    }
+    if (!FULL_NAME_PATTERN.test(form.full_name.trim())) {
+      setError("Full name must use English letters only.");
       return;
     }
 
@@ -85,7 +130,7 @@ export default function Signup() {
   }
 
   return (
-    <main className="auth-page">
+    <main className="auth-page auth-page--signup">
       <section className="auth-card">
         <Logo variant="auth" />
 
@@ -100,64 +145,93 @@ export default function Signup() {
           </p>
         )}
 
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label className="field">
-            <span className="field-label">Full name</span>
+        <form className="auth-form" onSubmit={handleSubmit} noValidate>
+          <div className={`field${visibleError("full_name") ? " field--invalid" : ""}`}>
+            <label className="field-label" htmlFor="signup-name">
+              Full name
+            </label>
             <input
+              id="signup-name"
               className="input"
               name="full_name"
               type="text"
               autoComplete="name"
-              maxLength={255}
+              maxLength={120}
               value={form.full_name}
               onChange={handleChange}
+              onBlur={handleBlur}
+              aria-invalid={Boolean(visibleError("full_name"))}
+              aria-describedby={
+                visibleError("full_name") ? "signup-name-error" : undefined
+              }
               required
             />
-          </label>
+            {visibleError("full_name") && (
+              <span className="field-error" id="signup-name-error" role="alert">
+                {visibleError("full_name")}
+              </span>
+            )}
+          </div>
 
-          <label className="field">
-            <span className="field-label">Email</span>
+          <div className={`field${visibleError("email") ? " field--invalid" : ""}`}>
+            <label className="field-label" htmlFor="signup-email">
+              Email
+            </label>
             <input
+              id="signup-email"
               className="input"
               name="email"
               type="email"
               autoComplete="email"
+              inputMode="email"
               maxLength={255}
               value={form.email}
               onChange={handleChange}
+              onBlur={handleBlur}
+              aria-invalid={Boolean(visibleError("email"))}
+              aria-describedby={
+                visibleError("email") ? "signup-email-error" : undefined
+              }
               required
             />
-          </label>
+            {visibleError("email") ? (
+              <span className="field-error" id="signup-email-error" role="alert">
+                {visibleError("email")}
+              </span>
+            ) : (
+              <span className="field-hint">Use a valid email address.</span>
+            )}
+          </div>
 
-          <label className="field">
-            <span className="field-label">Password</span>
-            <input
-              className="input"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              value={form.password}
-              onChange={handleChange}
-              required
-            />
-            <span className="field-hint">
-              At least 8 characters, including a letter and a number.
-            </span>
-          </label>
+          <PasswordField
+            id="signup-password"
+            name="password"
+            label="Password"
+            value={form.password}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            error={visibleError("password")}
+            autoComplete="new-password"
+            meter
+            hint="At least 8 characters, including a letter and a number."
+          />
 
-          <label className="field">
-            <span className="field-label">Confirm password</span>
-            <input
-              className="input"
-              name="confirm"
-              type="password"
-              autoComplete="new-password"
-              value={form.confirm}
-              onChange={handleChange}
-              required
-            />
-          </label>
+          <SuggestPassword
+            value={suggested}
+            onGenerate={() => setSuggested(generateStrongPassword())}
+            onUse={useSuggested}
+          />
+
+          <PasswordField
+            id="signup-confirm"
+            name="confirm"
+            label="Confirm password"
+            value={form.confirm}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            error={visibleError("confirm")}
+            autoComplete="new-password"
+          />
 
           <button
             type="submit"
