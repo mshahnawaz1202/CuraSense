@@ -4,6 +4,7 @@ export default function WizardLayout({
   subtitle,
   children,
   actions,
+  actionsTop,
 }) {
   return (
     <section className="wizard-page">
@@ -18,6 +19,8 @@ export default function WizardLayout({
           {subtitle && <p className="wizard-subtitle">{subtitle}</p>}
         </div>
       </header>
+
+      {actionsTop && <div className="wizard-actions-top">{actionsTop}</div>}
 
       {children}
 

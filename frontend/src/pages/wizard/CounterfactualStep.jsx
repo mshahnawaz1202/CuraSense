@@ -30,7 +30,7 @@ function CounterfactualBody() {
       icon={GitCompare}
       title="Counterfactual"
       subtitle="How every candidate action in the policy's fixed action space is valued for this state."
-      actions={
+      actionsTop={
         <>
           <button
             type="button"

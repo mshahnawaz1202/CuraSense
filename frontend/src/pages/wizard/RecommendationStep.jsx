@@ -14,7 +14,8 @@ import RequireStep from "../../wizard/RequireStep";
 import WizardLayout from "../../wizard/WizardLayout";
 import { useWizard } from "../../wizard/WizardContext";
 import { confidenceState, safetyState } from "../../recommendation";
-import TrendChart from "../../components/TrendChart";
+import PatientStatusSelect from "../../components/PatientStatusSelect";
+import { formatDateTime, formatMrn, patientName } from "../../format";
 
 function LevelBar({ level, tone = "teal" }) {
   return (
@@ -32,14 +33,26 @@ function LevelBar({ level, tone = "teal" }) {
   );
 }
 
+function SummaryItem({ label, value }) {
+  return (
+    <div className="assessment-item">
+      <dt className="eyebrow">{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
 function RecommendationBody() {
   const navigate = useNavigate();
   const {
     recommendation,
-    history,
-    detailError,
     mode,
     completeStep,
+    patient,
+    draft,
+    patientId,
+    updateStatus,
+    detailError,
   } = useWizard();
 
   const safety = safetyState(recommendation);
@@ -57,6 +70,13 @@ function RecommendationBody() {
         ? ShieldAlert
         : Shield;
 
+  const patientRef = patient ?? {};
+  const mrn = patientRef.patient_id ?? draft.patient_id;
+  const bed = patientRef.bed_number ?? draft.bed_number;
+  const sepsisDay = patientRef.sepsis_day ?? draft.sepsis_day;
+  const sepsisHour =
+    patientRef.hours_post_triage ?? draft.hours_post_triage;
+
   function handleNext() {
     completeStep(3);
     navigate("/wizard/counterfactual");
@@ -67,7 +87,7 @@ function RecommendationBody() {
       icon={Activity}
       title="Recommendation"
       subtitle="The policy's suggested fluid and vasopressor levels for this patient state."
-      actions={
+      actionsTop={
         <>
           <button
             type="button"
@@ -177,19 +197,82 @@ function RecommendationBody() {
         </article>
       </div>
 
-      <section className="card card--soft">
+      <section className="card assessment-summary">
         <div className="card-head">
           <div>
-            <h2 className="card-title">Physiological Trajectory</h2>
+            <h2 className="card-title">Assessment Summary</h2>
             <p className="card-subtitle">
-              Stored time steps for this patient, oldest to newest.
+              The stored patient context and the action returned for this state.
+            </p>
+          </div>
+          <div className="assessment-status">
+            <span className="eyebrow">Patient status</span>
+            <PatientStatusSelect
+              value={patientRef.status}
+              onChange={updateStatus}
+              disabled={patientId === null}
+            />
+          </div>
+        </div>
+
+        {detailError && (
+          <p className="inline-error">Status could not be updated: {detailError}</p>
+        )}
+
+        <dl className="assessment-grid">
+          <SummaryItem label="Patient" value={patientName(patientRef)} />
+          <SummaryItem label="MRN" value={`#${formatMrn(mrn)}`} />
+          <SummaryItem label="Bed" value={bed || "—"} />
+          <SummaryItem
+            label="Sepsis day / hour"
+            value={`Day ${sepsisDay || "—"} · Hour ${sepsisHour || "—"}`}
+          />
+          <SummaryItem
+            label="Action"
+            value={`${recommendation.action_label} · IV ${iv} · Vasopressor ${vaso}`}
+          />
+          <SummaryItem
+            label="Generated"
+            value={formatDateTime(recommendation.created_at)}
+          />
+        </dl>
+      </section>
+
+      <section className="card rec-notes">
+        <div className="card-head">
+          <div>
+            <h2 className="card-title">Reading This Recommendation</h2>
+            <p className="card-subtitle">
+              Context for the two action levels before reviewing the alternatives.
             </p>
           </div>
         </div>
-        {detailError && (
-          <p className="inline-error">Trend history unavailable: {detailError}</p>
-        )}
-        <TrendChart history={history} />
+        <div className="rec-note-grid">
+          <div className="rec-note">
+            <h3>IV fluid level {iv} of 4</h3>
+            <p>
+              A higher level represents a larger suggested fluid strategy. The
+              API does not return a volume or infusion rate, so the level is the
+              complete output of this build.
+            </p>
+          </div>
+          <div className="rec-note">
+            <h3>Vasopressor level {vaso} of 4</h3>
+            <p>
+              A higher level represents a stronger suggested vasopressor
+              strategy. Drug choice, dose and titration are outside the returned
+              action and require clinician review.
+            </p>
+          </div>
+          <div className="rec-note">
+            <h3>Safety check</h3>
+            <p>
+              The basic check compares this action with the patient&apos;s
+              previous recommendation. It is a simple level-jump guard, not a
+              clinically validated safety layer.
+            </p>
+          </div>
+        </div>
       </section>
     </WizardLayout>
   );
