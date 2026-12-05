@@ -13,6 +13,31 @@ export function formatDateTime(value) {
   });
 }
 
+export function patientName(patient) {
+  return patient?.full_name ?? "Unnamed patient";
+}
+
+// MRNs are six numeric digits. The stored bigint loses leading zeros, so pad
+// every display (and the editable draft) back to the six-digit form.
+export function formatMrn(patientId) {
+  return String(patientId ?? "").padStart(6, "0");
+}
+
+export function sepsisCell(patient) {
+  if (patient?.sepsis_day == null && patient?.hours_post_triage == null) {
+    return "—";
+  }
+  return `Day ${patient?.sepsis_day ?? "—"} · Hour ${
+    patient?.hours_post_triage ?? "—"
+  }`;
+}
+
+export function lastAssessed(recommendation) {
+  return recommendation?.created_at
+    ? formatDateTime(recommendation.created_at)
+    : "—";
+}
+
 export function formatShortTime(value) {
   if (!value) return "—";
   const date = new Date(value);
