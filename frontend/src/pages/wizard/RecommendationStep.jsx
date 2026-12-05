@@ -17,6 +17,26 @@ import { confidenceState, safetyState } from "../../recommendation";
 import PatientStatusSelect from "../../components/PatientStatusSelect";
 import { formatDateTime, formatMrn, patientName } from "../../format";
 
+// Mapped dosage ranges from the canonical 25-action space (see
+// backend/db/migrations/002_seed_action_space.sql). These are the
+// model-defined intensity categories — actual prescribed rates must be
+// determined by the clinician in the EMR.
+const ivFluidRanges = [
+  "0 mL/hr (none)",
+  "1-250 mL/hr crystalloid",
+  "251-500 mL/hr crystalloid",
+  "501-1000 mL/hr crystalloid",
+  ">1000 mL/hr crystalloid",
+]
+
+const vasoRanges = [
+  "0 (no vasopressor)",
+  ">0 to 0.10 mcg/kg/min NE-equiv",
+  ">0.10 to 0.20 mcg/kg/min NE-equiv",
+  ">0.20 to 0.40 mcg/kg/min NE-equiv",
+  ">0.40 mcg/kg/min NE-equiv",
+]
+
 function LevelBar({ level, tone = "teal" }) {
   return (
     <div
@@ -129,6 +149,9 @@ function RecommendationBody() {
             Policy action {recommendation.action_label}. Infusion volume and rate
             are not returned by this build.
           </p>
+          <p className="rec-dose-note">
+            IV fluid range: {ivFluidRanges[iv]}
+          </p>
         </article>
 
         <article className="rec-card rec-card--vaso">
@@ -146,6 +169,9 @@ function RecommendationBody() {
           <p className="rec-caption">
             Policy action {recommendation.action_label}. Drug dose and titration
             are not returned by this build.
+          </p>
+          <p className="rec-dose-note">
+            Vasopressor range: {vasoRanges[vaso]}
           </p>
         </article>
 
@@ -252,16 +278,16 @@ function RecommendationBody() {
             <h3>IV fluid level {iv} of 4</h3>
             <p>
               A higher level represents a larger suggested fluid strategy. The
-              API does not return a volume or infusion rate, so the level is the
-              complete output of this build.
+              {ivFluidRanges[iv]}. The API does not return a volume or infusion
+              rate, so the level is the complete output of this build.
             </p>
           </div>
           <div className="rec-note">
             <h3>Vasopressor level {vaso} of 4</h3>
             <p>
               A higher level represents a stronger suggested vasopressor
-              strategy. Drug choice, dose and titration are outside the returned
-              action and require clinician review.
+              strategy. {vasoRanges[vaso]}. Drug choice, dose and titration are
+              outside the returned action and require clinician review.
             </p>
           </div>
           <div className="rec-note">
