@@ -26,6 +26,42 @@ frontend.
   and raw recommendations.
 - React/Vite clinician login, signup, dashboard, and recommendation workflow.
 
+## Use Cases
+
+The following clinician workflows are supported in this build:
+
+| Use Case | Description |
+|---|---|
+| **Patient Dashboard** | View registered patients with search, bed and status filters; sortable columns; clickable rows for patient details; mobile-adaptive table hiding non-essential columns (Bed, MRN, Demographics, Sepsis Day/Hour) |
+| **Add New Patient** | Record patient with prefixed MRN (`#` + 6 digits) and Bed (`ICU-` + digits); English-only full name validation; six-digit MRN padding for leading zeros; numeric sanitization (age, weight, MAP, HR, lactate, urine output, creatinine) |
+| **Edit Patient Details** | Prefilled edit mode with all Add Patient fields; baseline signature comparison: unchanged → reuses existing recommendation without regenerating; any change → generates new recommendation; patient status editable (Stable/Monitoring/Critical/Discharged) |
+| **Total Patients Modal** | Complete roster of all registered patients, independent of active table filters/search; opens as popup dialog from the "Total Patients" stat card; shows editable status and View action for each patient |
+| **Patient Status Editing** | Edit patient status from the dashboard table or patient view; status badges with color coding; changes persisted via `PATCH /patients/{id}/status`; status reflects in recommendation baseline |
+| **Reset Password** | Old Password → New Password → Confirm New Password flow; max 2 incorrect old-password attempts per calendar day; lockout until next day after 2 failures; exact inline error `Password does not match.`; success redirects to Dashboard |
+| **Profile Management** | View clinician details (full name, email, member since, clinician ID); avatar navigation to security settings; logout moved to Profile page only; verified session badge |
+| **Signup & Login** | Gmail-only email validation; password strength (min 8 chars, letter + number); "Suggest Password" field with Generate/Use buttons; larger input text and native `autocomplete` attributes on auth pages; English-only full name restriction |
+| **Recommendation Workflow** | Add patient → Confirm Details → Generate recommendation; View recommendation with assessment summary, status editing, and notes; "Physiological Trajectory" chart removed; improved content layout and scrolling; counterfactual, explanation, and simulation steps available in workflow navigation |
+
+### GUI Polish Scope (included)
+
+- Larger input text on Login/Signup pages only
+- Native browser `autocomplete` attributes on all form fields
+- Header pill changed from "Clinical Decision Support" to "Sepsis Decision Support"
+- Avatar beside Log out; header Log out removed; logout only on Profile page
+- Dashboard stat-card load/count-up animations (< 500ms, cubic-bezier, non-looping)
+- Calm hover animations on clickable stat cards
+- Recommendation page without "Physiological Trajectory" chart; improved content scrolling
+
+### Feature Scope (included)
+
+- MRN: fixed `#` prefix, numeric only, exactly 6 digits, max length 6, no spinner arrows
+- Bed Number: fixed `ICU-` prefix, numeric only; reject letters/symbols/spaces
+- Navigating to Dashboard from any mid-workflow step resets/clears the workflow
+- View opens Edit Patient Details prefilled with all Add Patient fields; no changes → existing recommendation; any change → new recommendation
+- Only "Total Patients" stat card is clickable; other three stat cards are static/non-clickable
+- Workshop workflow reset on Dashboard mount (clears in-progress assessment)
+- Mobile patient table: only Name, Status, Last Assessment, View columns visible
+
 ## Technology stack
 
 ### Backend and database
