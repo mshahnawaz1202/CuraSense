@@ -21,7 +21,11 @@ import {
 } from "lucide-react";
 import WizardLayout from "../../wizard/WizardLayout";
 import { useWizard } from "../../wizard/WizardContext";
-import { FORM_GROUPS, fieldByName } from "../../wizard/draft";
+import {
+  FORM_GROUPS,
+  fieldByName,
+  sanitizeFieldValue,
+} from "../../wizard/draft";
 
 // One icon set shared by field labels and section headers.
 const ICONS = {
@@ -41,17 +45,45 @@ const ICONS = {
   users: Users,
 };
 
+function displayValue(field, value) {
+  const text = String(value ?? "");
+  if (field.prefix === "ICU-") return text.replace(/^ICU-/, "");
+  if (field.prefix === "#") return text.replace(/^#/, "");
+  return text;
+}
+
+function inputModeFor(field) {
+  if (field.prefix === "ICU-" || field.prefix === "#") return "numeric";
+  if (field.type !== "number") return undefined;
+  return field.integer ? "numeric" : "decimal";
+}
+
 function FieldControl({ field, value, error, onChange, onBlur }) {
   const Icon = ICONS[field.icon];
+  const usesPrefix = Boolean(field.prefix);
+  const numeric = field.type === "number" || usesPrefix;
 
   const common = {
     id: `field-${field.name}`,
     name: field.name,
-    value,
-    onChange: (event) => onChange(field.name, event.target.value),
+    value: usesPrefix ? displayValue(field, value) : value,
+    onChange: (event) =>
+      onChange(field.name, sanitizeFieldValue(field, event.target.value)),
     onBlur: () => onBlur(field.name),
     "aria-invalid": Boolean(error),
   };
+
+  const control = (
+    <input
+      className="input"
+      type={numeric ? "text" : field.type}
+      inputMode={inputModeFor(field)}
+      maxLength={field.maxLength}
+      placeholder={field.placeholder}
+      autoComplete={field.autoComplete}
+      {...common}
+    />
+  );
 
   return (
     <label className={`field${error ? " field--invalid" : ""}`}>
@@ -87,19 +119,15 @@ function FieldControl({ field, value, error, onChange, onBlur }) {
             </option>
           ))}
         </select>
+      ) : usesPrefix ? (
+        <span className="input-prefix-group">
+          <span className="input-prefix" aria-hidden="true">
+            {field.prefix}
+          </span>
+          {control}
+        </span>
       ) : (
-        <input
-          className="input"
-          type={field.type}
-          inputMode={field.type === "number" ? "decimal" : undefined}
-          step={field.type === "number" ? (field.integer ? 1 : "any") : undefined}
-          min={field.min}
-          max={field.max}
-          maxLength={field.maxLength}
-          placeholder={field.placeholder}
-          autoComplete={field.autoComplete}
-          {...common}
-        />
+        control
       )}
 
       {error && <span className="field-error">{error}</span>}
@@ -116,8 +144,10 @@ export default function AddPatientStep() {
     setField,
     completeStep,
     mode,
+    hasChanges,
   } = useWizard();
   const [touched, setTouched] = useState({});
+  const editing = mode === "existing";
 
   function handleBlur(name) {
     setTouched((previous) => ({ ...previous, [name]: true }));
@@ -132,7 +162,14 @@ export default function AddPatientStep() {
   }
 
   function handleNext() {
-    if (!draftValid) return;
+    // Submit validation: reveal every outstanding error at once.
+    if (!draftValid) {
+      const allTouched = Object.fromEntries(
+        Object.keys(draftErrors).map((name) => [name, true]),
+      );
+      setTouched((previous) => ({ ...previous, ...allTouched }));
+      return;
+    }
     completeStep(1);
     navigate("/wizard/confirm");
   }
@@ -140,38 +177,45 @@ export default function AddPatientStep() {
   return (
     <WizardLayout
       icon={UserPlus}
-      title="Add Patient"
-      subtitle="Record who the patient is, then add the bedside values for this time step."
+      title={editing ? "Edit Patient Details" : "Add Patient"}
+      subtitle={
+        editing
+          ? "Every field below is editable. Leaving them unchanged shows the existing recommendation; changing any value generates a new one."
+          : "Record who the patient is, then add the bedside values for this time step."
+      }
+      actionsTop={
+        <span
+          className={`form-hint${draftValid ? " form-hint--ok" : ""}`}
+          role="status"
+        >
+          {draftValid
+            ? editing && hasChanges
+              ? "Changes ready — confirming will generate a new recommendation."
+              : editing
+                ? "No changes yet — confirming will show the existing recommendation."
+                : "Looks good — everything is ready to continue."
+            : "Almost there! Please fill in the required fields."}
+        </span>
+      }
       actions={
-        <>
-          <span
-            className={`form-hint${draftValid ? " form-hint--ok" : ""}`}
-            role="status"
+        <div className="wizard-actions-right">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleNext}
           >
-            {draftValid
-              ? "Looks good — everything is ready to continue."
-              : "Almost there! Please fill in the required fields."}
-          </span>
-          <div className="wizard-actions-right">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleNext}
-              disabled={!draftValid}
-            >
-              Next: Confirm Details
-              <ArrowRight size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </>
+            Next: Confirm Details
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        </div>
       }
     >
-      {mode === "existing" && (
+      {editing && (
         <div className="banner">
           <Info size={16} aria-hidden="true" />
           <span>
-            This form is prefilled from a stored patient. Confirming records a
-            new state at the current time.
+            Editing a stored patient. Any change creates a fresh patient state
+            and a new policy recommendation.
           </span>
         </div>
       )}
