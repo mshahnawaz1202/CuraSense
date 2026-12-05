@@ -217,6 +217,7 @@ def fetch_dashboard_stats(cur) -> dict[str, Any]:
 _PATIENT_SELECT = """
     SELECT p.patient_id,
            p.full_name,
+           p.status,
            p.created_at AS patient_created_at,
            s.state_id      AS latest_state_id,
            s."timestamp"   AS latest_state_timestamp,
@@ -317,3 +318,75 @@ def fetch_previous_recommendation_levels(
     )
     row = cur.fetchone()
     return None if row is None else (int(row[0]), int(row[1]))
+
+
+# ---------------------------------------------------------------------------
+# Editable patient details (dashboard "View" flow)
+# ---------------------------------------------------------------------------
+def update_patient_identity(
+    cur, patient_id: int, new_patient_id: int, full_name: str
+) -> int:
+    """Update a patient's name, moving the row when the MRN changes.
+
+    ``patient_id`` is both the MRN and the database primary key. A changed MRN
+    therefore moves the existing row and all of its state history to the new id
+    instead of leaving a duplicate patient behind.
+    """
+    if new_patient_id == patient_id:
+        cur.execute(
+            "UPDATE patient SET full_name = %s WHERE patient_id = %s",
+            (full_name, patient_id),
+        )
+        if cur.rowcount == 0:
+            raise LookupError("patient not found")
+        return patient_id
+
+    cur.execute(
+        """
+        SELECT source_id, status, created_at
+        FROM patient
+        WHERE patient_id = %s
+        FOR UPDATE
+        """,
+        (patient_id,),
+    )
+    row = cur.fetchone()
+    if row is None:
+        raise LookupError("patient not found")
+
+    cur.execute("SELECT 1 FROM patient WHERE patient_id = %s", (new_patient_id,))
+    if cur.fetchone() is not None:
+        raise ValueError("target patient id already exists")
+
+    cur.execute(
+        """
+        INSERT INTO patient (patient_id, source_id, full_name, status, created_at)
+        VALUES (%s, %s, %s, %s, %s)
+        """,
+        (
+            new_patient_id,
+            f"manual:{new_patient_id}",
+            full_name,
+            row[1],
+            row[2],
+        ),
+    )
+    cur.execute(
+        "UPDATE patient_state_record SET patient_id = %s WHERE patient_id = %s",
+        (new_patient_id, patient_id),
+    )
+    cur.execute("DELETE FROM patient WHERE patient_id = %s", (patient_id,))
+    cur.execute(
+        "SELECT setval(pg_get_serial_sequence('patient', 'patient_id'),"
+        " (SELECT max(patient_id) FROM patient))"
+    )
+    return new_patient_id
+
+
+def update_patient_status(cur, patient_id: int, status: str) -> bool:
+    """Persist a clinician-selected patient status; return False if missing."""
+    cur.execute(
+        "UPDATE patient SET status = %s WHERE patient_id = %s",
+        (status, patient_id),
+    )
+    return cur.rowcount > 0

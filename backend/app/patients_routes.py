@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import psycopg2
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from . import repository, safety
@@ -18,6 +19,8 @@ from .schemas import (
     PatientListItem,
     PatientListResponse,
     PatientOut,
+    PatientStatusUpdate,
+    PatientUpdateRequest,
     RecommendationOut,
     RecommendationSummary,
     StateOut,
@@ -39,6 +42,7 @@ def _patient_out(row: dict[str, Any]) -> PatientOut:
         weight_kg=float(weight) if weight is not None else None,
         sepsis_day=context.get("sepsis_day"),
         hours_post_triage=context.get("hours_post_triage"),
+        status=row.get("status") or "Stable",
         created_at=row["patient_created_at"],
     )
 
@@ -97,6 +101,71 @@ def list_patients(_: dict = Depends(current_clinician)) -> PatientListResponse:
                     )
                 )
     return PatientListResponse(patients=items)
+
+
+@router.patch("/{patient_id}", response_model=PatientOut)
+def update_patient(
+    patient_id: int,
+    payload: PatientUpdateRequest,
+    _: dict = Depends(current_clinician),
+) -> PatientOut:
+    """Update the editable bedside details for one patient.
+
+    The MRN is the patient identifier, so changing it moves the patient row and
+    its state history to the new identifier. Clinical measurements are stored
+    separately by the next POST /patient-states call.
+    """
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                new_id = repository.update_patient_identity(
+                    cur, patient_id, payload.patient_id, payload.full_name
+                )
+                row = repository.fetch_patient(cur, new_id)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Patient {patient_id} not found",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"MRN {payload.patient_id} is already in use",
+        ) from exc
+    except psycopg2.errors.UniqueViolation as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"MRN {payload.patient_id} is already in use",
+        ) from exc
+
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Patient {patient_id} not found",
+        )
+    return _patient_out(row)
+
+
+@router.patch("/{patient_id}/status", response_model=PatientOut)
+def update_patient_status(
+    patient_id: int,
+    payload: PatientStatusUpdate,
+    _: dict = Depends(current_clinician),
+) -> PatientOut:
+    """Change the clinician-facing patient status from the table or patient view."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            updated = repository.update_patient_status(
+                cur, patient_id, payload.status
+            )
+            row = repository.fetch_patient(cur, patient_id) if updated else None
+
+    if not updated or row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Patient {patient_id} not found",
+        )
+    return _patient_out(row)
 
 
 @router.get("/{patient_id}", response_model=PatientDetailResponse)

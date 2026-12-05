@@ -114,6 +114,47 @@ def decode_token(token: str) -> dict:
         ) from exc
 
 
+PASSWORD_RESET_PURPOSE = "password_reset"
+PASSWORD_RESET_MINUTES = 10
+
+
+def create_password_reset_token(clinician_id: int) -> tuple[str, int]:
+    """Short-lived token proving the email OTP step succeeded."""
+    expires = datetime.now(timezone.utc) + timedelta(
+        minutes=PASSWORD_RESET_MINUTES
+    )
+    claims = {
+        "sub": str(clinician_id),
+        "purpose": PASSWORD_RESET_PURPOSE,
+        "exp": int(expires.timestamp()),
+    }
+    token = jwt.encode(claims, jwt_secret(), algorithm=JWT_ALGORITHM)
+    return token, PASSWORD_RESET_MINUTES * 60
+
+
+def decode_password_reset_token(token: str) -> int:
+    """Return the clinician id from a verified reset token, or raise 401."""
+    try:
+        claims = jwt.decode(token, jwt_secret(), algorithms=[JWT_ALGORITHM])
+    except JWTError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This password reset session has expired. Start again.",
+        ) from exc
+    if claims.get("purpose") != PASSWORD_RESET_PURPOSE:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This password reset session is not valid. Start again.",
+        )
+    try:
+        return int(claims["sub"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This password reset session is not valid. Start again.",
+        ) from exc
+
+
 def current_clinician(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> dict:

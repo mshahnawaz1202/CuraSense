@@ -2,8 +2,11 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import "./App.css";
 import AppShell from "./components/AppShell";
 import ProtectedRoute from "./components/ProtectedRoute";
+import ForgotPassword from "./pages/ForgotPassword";
 import Login from "./pages/Login";
 import PatientDashboard from "./pages/PatientDashboard";
+import Profile from "./pages/Profile";
+import ResetPassword from "./pages/ResetPassword";
 import Signup from "./pages/Signup";
 import AddPatientStep from "./pages/wizard/AddPatientStep";
 import ConfirmStep from "./pages/wizard/ConfirmStep";
@@ -19,6 +22,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
 
         <Route
           path="/"
@@ -32,6 +36,8 @@ export default function App() {
         >
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<PatientDashboard />} />
+          <Route path="profile" element={<Profile />} />
+          <Route path="profile/reset-password" element={<ResetPassword />} />
           <Route path="wizard/add" element={<AddPatientStep />} />
           <Route path="wizard/confirm" element={<ConfirmStep />} />
           <Route

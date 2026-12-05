@@ -18,7 +18,7 @@ function SimulationBody() {
       icon={TrendingUp}
       title="Simulation"
       subtitle="A preview of how the next hours could unfold."
-      actions={
+      actionsTop={
         <>
           <button
             type="button"

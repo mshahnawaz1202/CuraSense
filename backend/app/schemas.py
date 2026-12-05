@@ -155,6 +155,170 @@ class TokenResponse(BaseModel):
     clinician: ClinicianOut
 
 
+class ResetPasswordRequest(BaseModel):
+    """POST /auth/reset-password request body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    old_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _new_password_bytes(cls, value: str) -> str:
+        # Same policy as signup: bcrypt hashes at most 72 bytes, and the
+        # password must carry at least one letter and one number.
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("must be at most 72 bytes (bcrypt limit)")
+        if not any(char.isalpha() for char in value) or not any(
+            char.isdigit() for char in value
+        ):
+            raise ValueError("must include at least one letter and one number")
+        return value
+
+
+_CLINICIAN_NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z .'-]*$")
+
+
+def _normalise_full_name(value: str, *, required: bool = True) -> str | None:
+    text = value.strip()
+    if not text:
+        if required:
+            raise ValueError("is required")
+        return None
+    if not _CLINICIAN_NAME_PATTERN.match(text):
+        raise ValueError("must contain English letters only")
+    return text
+
+
+class ProfileUpdateRequest(BaseModel):
+    """PATCH /auth/profile — the clinician-editable account fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str = Field(min_length=1, max_length=255)
+
+    @field_validator("full_name")
+    @classmethod
+    def _full_name(cls, value: str) -> str:
+        return str(_normalise_full_name(value))
+
+
+class EmailChangeRequest(BaseModel):
+    """POST /auth/profile/email — start a verified email change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    new_email: str = Field(min_length=3, max_length=255)
+    full_name: str | None = Field(default=None, max_length=255)
+
+    @field_validator("new_email")
+    @classmethod
+    def _email(cls, value: str) -> str:
+        return _normalise_email(value)
+
+    @field_validator("full_name")
+    @classmethod
+    def _name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _normalise_full_name(value, required=False)
+
+
+class EmailChangeVerifyRequest(BaseModel):
+    """POST /auth/profile/email/verify — confirm the six-digit code."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    otp: str = Field(min_length=6, max_length=6)
+
+    @field_validator("otp")
+    @classmethod
+    def _otp_digits(cls, value: str) -> str:
+        text = value.strip()
+        if len(text) != 6 or not text.isdigit():
+            raise ValueError("must be a 6-digit code")
+        return text
+
+
+class EmailChangeStarted(BaseModel):
+    status: Literal["otp_sent"] = "otp_sent"
+    email: str
+    expires_in: int = Field(description="Code lifetime in seconds")
+    resend_after: int = Field(description="Resend cooldown in seconds")
+    delivery: Literal["email", "console"] = "email"
+    debug_otp: str | None = Field(
+        default=None,
+        description="Only present when EMAIL_OTP_DEBUG is enabled locally.",
+    )
+
+
+def _validate_new_password(value: str) -> str:
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("must be at most 72 bytes (bcrypt limit)")
+    if not any(char.isalpha() for char in value) or not any(
+        char.isdigit() for char in value
+    ):
+        raise ValueError("must include at least one letter and one number")
+    return value
+
+
+class ForgotPasswordRequest(BaseModel):
+    """POST /auth/forgot-password — send a code to the account address."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value: str) -> str:
+        return _normalise_email(value)
+
+
+class ForgotPasswordVerifyRequest(BaseModel):
+    """POST /auth/forgot-password/verify — exchange the code for a token."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=255)
+    otp: str = Field(min_length=6, max_length=6)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value: str) -> str:
+        return _normalise_email(value)
+
+    @field_validator("otp")
+    @classmethod
+    def _otp_digits(cls, value: str) -> str:
+        text = value.strip()
+        if len(text) != 6 or not text.isdigit():
+            raise ValueError("must be a 6-digit code")
+        return text
+
+
+class ForgotPasswordResetRequest(BaseModel):
+    """POST /auth/forgot-password/reset — save the new password."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reset_token: str = Field(min_length=10)
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _new_password(cls, value: str) -> str:
+        return _validate_new_password(value)
+
+
+class PasswordResetToken(BaseModel):
+    reset_token: str
+    expires_in: int = Field(description="Token lifetime in seconds")
+
+
 class DashboardStats(BaseModel):
     patients: int
     states: int
@@ -175,7 +339,56 @@ class PatientOut(BaseModel):
     weight_kg: float | None = None
     sepsis_day: int | None = None
     hours_post_triage: int | None = None
+    status: str = "Stable"
     created_at: datetime
+
+
+_PATIENT_STATUSES = ("Stable", "Monitoring", "Critical", "Discharged")
+_NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z .'-]*$")
+_BED_PATTERN = re.compile(r"^ICU-[0-9]+$")
+
+
+class PatientUpdateRequest(BaseModel):
+    """PATCH /patients/{patient_id}: editable bedside details.
+
+    The MRN is the patient identifier, so a changed MRN moves the existing
+    patient row (and its state history) to the new id rather than creating a
+    duplicate patient. Clinical measurements belong to patient states and are
+    stored by the subsequent POST /patient-states call.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    patient_id: int = Field(ge=1, le=999_999)
+    full_name: str = Field(min_length=1, max_length=120)
+    bed_number: str = Field(min_length=1, max_length=32)
+    age: int = Field(ge=0, le=120)
+    sex: Literal["Male", "Female", "Other"]
+    weight_kg: float = Field(ge=1.0, le=400.0)
+    sepsis_day: int = Field(ge=0, le=365)
+    hours_post_triage: int = Field(ge=0, le=23)
+
+    @field_validator("full_name")
+    @classmethod
+    def _full_name_letters(cls, value: str) -> str:
+        text = value.strip()
+        if not _NAME_PATTERN.match(text):
+            raise ValueError("must contain English letters only")
+        return text
+
+    @field_validator("bed_number")
+    @classmethod
+    def _bed_number_format(cls, value: str) -> str:
+        text = value.strip()
+        if not _BED_PATTERN.match(text):
+            raise ValueError("must use the format ICU-<digits>")
+        return text
+
+
+class PatientStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["Stable", "Monitoring", "Critical", "Discharged"]
 
 
 class StateOut(BaseModel):

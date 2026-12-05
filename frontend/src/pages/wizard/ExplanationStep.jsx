@@ -35,7 +35,7 @@ function ExplanationBody() {
       icon={FlaskConical}
       title="Explanation"
       subtitle="A plain-language view of why this recommendation was chosen."
-      actions={
+      actionsTop={
         <>
           <button
             type="button"

@@ -82,6 +82,52 @@ export function logout(token) {
   return request("/auth/logout", { method: "POST", token });
 }
 
+export function resetPassword(payload, token) {
+  return request("/auth/reset-password", {
+    method: "POST",
+    body: payload,
+    token,
+  });
+}
+
+export function updateProfile(payload, token) {
+  return request("/auth/profile", { method: "PATCH", body: payload, token });
+}
+
+export function startEmailChange(payload, token) {
+  return request("/auth/profile/email", {
+    method: "POST",
+    body: payload,
+    token,
+  });
+}
+
+export function verifyEmailChange(payload, token) {
+  return request("/auth/profile/email/verify", {
+    method: "POST",
+    body: payload,
+    token,
+  });
+}
+
+export function forgotPassword(payload) {
+  return request("/auth/forgot-password", { method: "POST", body: payload });
+}
+
+export function verifyPasswordReset(payload) {
+  return request("/auth/forgot-password/verify", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function resetPasswordWithToken(payload) {
+  return request("/auth/forgot-password/reset", {
+    method: "POST",
+    body: payload,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Dashboard
 // ---------------------------------------------------------------------------
@@ -95,6 +141,22 @@ export function getPatients(token) {
 
 export function getPatientDetail(patientId, token) {
   return request(`/patients/${patientId}`, { token });
+}
+
+export function updatePatient(patientId, payload, token) {
+  return request(`/patients/${patientId}`, {
+    method: "PATCH",
+    body: payload,
+    token,
+  });
+}
+
+export function updatePatientStatus(patientId, status, token) {
+  return request(`/patients/${patientId}/status`, {
+    method: "PATCH",
+    body: { status },
+    token,
+  });
 }
 
 export function getHealth() {

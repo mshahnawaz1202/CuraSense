@@ -10,6 +10,7 @@ import {
 
 function summaryValue(field, value) {
   if (!value) return "—";
+  if (field.prefix === "#") return `#${value}`;
   return field.unit ? `${value} ${field.unit}` : value;
 }
 
@@ -43,7 +44,12 @@ function ConfirmBody() {
     generateRecommendation,
     generating,
     generateError,
+    mode,
+    hasChanges,
+    recommendation,
   } = useWizard();
+  const editing = mode === "existing";
+  const reuseExisting = editing && !hasChanges && Boolean(recommendation);
 
   async function handleConfirm() {
     const ok = await generateRecommendation();
@@ -53,9 +59,15 @@ function ConfirmBody() {
   return (
     <WizardLayout
       icon={CircleCheck}
-      title="Confirm Details"
-      subtitle="Check the recorded values before the policy is run."
-      actions={
+      title={editing ? "Confirm Patient Details" : "Confirm Details"}
+      subtitle={
+        editing
+          ? reuseExisting
+            ? "No values changed, so the existing recommendation will be shown without regenerating."
+            : "Review the updated values before a fresh recommendation is generated."
+          : "Check the recorded values before the policy is run."
+      }
+      actionsTop={
         <>
           <button
             type="button"
@@ -78,7 +90,11 @@ function ConfirmBody() {
               )}
               {generating
                 ? "Generating…"
-                : "Confirm & Generate Recommendation"}
+                : reuseExisting
+                  ? "View Existing Recommendation"
+                  : editing
+                    ? "Save Changes & Generate Recommendation"
+                    : "Confirm & Generate Recommendation"}
             </button>
           </div>
         </>
@@ -87,6 +103,17 @@ function ConfirmBody() {
       {generateError && (
         <div className="banner" role="alert">
           <span>{generateError}</span>
+        </div>
+      )}
+
+      {editing && (
+        <div className="banner banner--info">
+          <CircleCheck size={16} aria-hidden="true" />
+          <span>
+            {reuseExisting
+              ? "These values match the stored patient. The existing recommendation is reused; no new model request is sent."
+              : "At least one value changed. Confirming stores a new patient state and asks the policy for a new recommendation."}
+          </span>
         </div>
       )}
 
