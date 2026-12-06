@@ -38,6 +38,12 @@ can populate one account explicitly via `--email`.
 The first API request after a period of inactivity can take a couple of seconds
 (Vercel cold start); subsequent requests are fast.
 
+**Migration decision (Option B).** The rows that existed before ownership was
+introduced were disposable demo/test data, so they were deleted before
+`patient.clinician_id` became `NOT NULL` (see `backend/db/migrations/008_patient_owner.sql`).
+There was no historical clinical data to preserve. Run `backend/checks/verify_data_isolation.py`
+against the deployed API to reproduce the two-account isolation checks.
+
 ## What is included
 
 - MIMIC-IV sanity checking and ICD-code-based sepsis cohort selection.

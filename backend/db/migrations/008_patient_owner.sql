@@ -5,6 +5,11 @@
 -- writes are filtered by clinician_id in backend/app/repository.py, so a new
 -- account starts with an empty dashboard and never sees another account's
 -- patients. Idempotent, like the earlier migrations.
+--
+-- Data decision (Option B): the pre-ownership rows were disposable demo/test
+-- data, so they were deleted before this migration ran. The database contained
+-- zero patient rows when clinician_id became NOT NULL; the backfill below only
+-- exists to keep the migration safe if it is ever replayed on an older copy.
 -- =============================================================================
 
 ALTER TABLE patient

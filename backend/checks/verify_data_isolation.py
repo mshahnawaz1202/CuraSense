@@ -173,7 +173,16 @@ def main() -> int:
         api,
         f"/patients/{patient_id}",
         "PATCH",
-        {"patient_id": patient_id, "full_name": "Intruder"},
+        {
+            "patient_id": patient_id,
+            "full_name": "Intruder Test",
+            "bed_number": "ICU-99",
+            "age": 40,
+            "sex": "Male",
+            "weight_kg": 70.0,
+            "sepsis_day": 1,
+            "hours_post_triage": 2,
+        },
         token=token_b,
     )
     check("B PATCH A's patient details returns 404", status == 404, f"status={status}")
