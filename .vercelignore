@@ -2,7 +2,8 @@
 # Only the FastAPI app, its config, and the frozen model version are needed.
 # Everything large or sensitive stays out of the deployment upload.
 
-frontend/
+# NOTE: .vercelignore applies to every project in this repo, including the
+# frontend project (root directory "frontend"). Never ignore frontend/ here.
 ML/venv/
 ML/models/
 ML/figures/
