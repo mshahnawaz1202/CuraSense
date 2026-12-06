@@ -24,6 +24,10 @@ frontend.
 | Health check | <https://curasense-api.vercel.app/health> | `{"status":"ok","model_artifact":"v0.1.0"}` |
 | API docs | <https://curasense-api.vercel.app/docs> | 200 OK |
 
+### Scan to open
+
+[![QR code for the live CuraSense app](docs/curasense-qr.png)](https://cura-sense-topaz.vercel.app)
+
 Both run on free tiers: React/Vite on Vercel, FastAPI + NumPy inference on
 Vercel Python Functions, PostgreSQL on Neon. No credit card is required.
 
