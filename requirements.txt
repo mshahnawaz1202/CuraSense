@@ -1,0 +1,11 @@
+# Deployment-only dependencies for Vercel Python Functions.
+#
+# Local development and training still use backend/requirements.txt, which
+# additionally installs CPU PyTorch.  The deployed API never imports torch: it
+# evaluates the frozen weights through backend/app/numpy_inference.py.
+fastapi>=0.117
+uvicorn>=0.30
+numpy>=2.0
+psycopg2-binary>=2.9
+bcrypt>=4.1
+python-jose>=3.3

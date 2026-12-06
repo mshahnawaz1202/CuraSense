@@ -202,7 +202,7 @@ For the frontend, set one build-time variable in the host (e.g. Vercel):
 
 | Variable | Example |
 |---|---|
-| `VITE_API_BASE_URL` | `https://your-backend.onrender.com` |
+| `VITE_API_BASE_URL` | `https://your-backend.vercel.app` |
 
 When it is unset the frontend falls back to `http://localhost:8000`.
 
@@ -313,6 +313,65 @@ The frontend flow is: create an account, log in, open the dashboard, submit a
 patient state, and request a recommendation. The dashboard routes require a
 Bearer token; patient-state and recommendation routes are the current
 milestone's raw model workflow.
+
+## Deployment (free tier, no credit card)
+
+The project deploys at $0 with **Neon** (PostgreSQL), **Vercel** (FastAPI
+backend) and **Vercel** (React frontend). Render and Hugging Face Docker Spaces
+are not used because both now require a card or a paid plan.
+
+**1. Database — Neon**
+
+Use the pooled connection string as the backend `DATABASE_URL` and the direct
+string (without `-pooler`) only for migrations:
+
+```powershell
+$env:DATABASE_URL = "<neon-direct-url>"
+backend\venv\Scripts\python.exe backend\db\migrate.py
+backend\venv\Scripts\python.exe backend\db\verify_schema.py
+```
+
+**2. Backend — Vercel Python Functions**
+
+The repository root is the Vercel project root. `pyproject.toml` declares the
+runtime dependencies and `[tool.vercel] entrypoint = "backend.app.main:app"`;
+`vercel.json` configures the function and bundles the model artifacts.
+
+A CPU PyTorch wheel does not fit the free function bundle. The backend
+therefore ships the same frozen weights twice:
+
+- `encoder.pt` / `policy.pt` for local runs (PyTorch installed), and
+- `numpy_weights.npz` for deployment, evaluated by
+  `backend/app/numpy_inference.py` with plain NumPy.
+
+The two paths were verified to produce the same actions (max Q-value difference
+~2e-6). Regenerate the NumPy file after saving a new model version:
+
+```powershell
+backend\venv\Scripts\python.exe ML\models\export_numpy.py --version latest
+```
+
+Deploy from the repository root and set the environment variables listed
+above (at minimum `DATABASE_URL`, `MODEL_STORAGE_PATH`, `MODEL_VERSION`,
+`JWT_SECRET`, and `ALLOWED_ORIGINS`):
+
+```powershell
+npx vercel@latest deploy --prod
+```
+
+**3. Frontend — Vercel**
+
+Set the project root to `frontend/`, framework preset Vite, and add the
+build-time variable `VITE_API_BASE_URL=https://<backend>.vercel.app`. Deploy:
+
+```powershell
+Set-Location frontend
+npx vercel@latest deploy --prod
+```
+
+The backend CORS allow-list reads `ALLOWED_ORIGINS` (comma-separated), so no
+code change is needed when the frontend domain changes. `http://localhost:5173`
+and `http://localhost:4173` stay allowed for local development.
 
 ## API endpoints
 
