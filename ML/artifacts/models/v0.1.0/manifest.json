@@ -1,3 +1,297 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:26a9e47591752c4f68511ed3bbe13de6d6875e269f5096bc574f92babf08c008
-size 9086
+{
+  "artifact_schema": 1,
+  "version": "v0.1.0",
+  "created_at": "2026-11-14T14:55:14Z",
+  "notes": "Baseline: LSTM temporal encoder + CQL policy (Phase 4-5)",
+  "compatibility": {
+    "feature_columns": [
+      "map_value",
+      "heart_rate",
+      "lactate",
+      "urine_output",
+      "creatinine"
+    ],
+    "window_hours": 12,
+    "embedding_size": 64,
+    "n_actions": 25,
+    "action_grid": 5,
+    "gamma": 0.99,
+    "cql_alpha": 0.5
+  },
+  "files": {
+    "encoder.pt": {
+      "source": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\temporal_model\\encoder.pt",
+      "bytes": 77205,
+      "sha256": "9e65719af21a88e0508011d46ce16bb7d56d7102fb57475ecb89bc11bc250ce9"
+    },
+    "encoder_config.json": {
+      "source": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\temporal_model\\encoder_config.json",
+      "bytes": 2224,
+      "sha256": "8ac376081d531a5a033d48f38164e1a5a24816646172c81bd3d2e55420824d84"
+    },
+    "policy.pt": {
+      "source": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\drl_policy\\policy.pt",
+      "bytes": 368749,
+      "sha256": "84f2a5affbdfa0367488e4fa0be789912304ccdeab85b9a398cd463082ecf48b"
+    },
+    "policy_config.json": {
+      "source": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\drl_policy\\policy_config.json",
+      "bytes": 5220,
+      "sha256": "6d0fb5f7c8ee148f54033f6a585cccb81bec6a6e05a18e2da29f448d501a0cc9"
+    },
+    "reward.json": {
+      "source": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\drl_policy\\reward.json",
+      "bytes": 1274,
+      "sha256": "568e84c613d9cdc3f7a397350a5908d837949df59d82da303a0d6b2b1177c0c5"
+    },
+    "preprocessing_stats.json": {
+      "source": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\drl_policy\\preprocessing_stats.json",
+      "bytes": 1629,
+      "sha256": "708539b99cb1fc04df08cf4ae1a17f400e65d080e0afa0749af7af99484103ed"
+    }
+  },
+  "temporal_model": {
+    "config": {
+      "model_type": "LSTM",
+      "input_size": 5,
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.1,
+      "window_hours": 12,
+      "output_size": 5
+    },
+    "extra": {
+      "best_epoch": 10,
+      "best_val_loss": 0.13555313444932302,
+      "objective": "next-hour state prediction (MSE)",
+      "device": "cpu",
+      "window_hours": 12
+    },
+    "training": {
+      "seed": 42,
+      "epochs": 10,
+      "batch_size": 1024,
+      "learning_rate": 0.001,
+      "window": 12,
+      "hidden_size": 64,
+      "max_train_windows": 400000,
+      "num_threads": 3,
+      "device": "cpu"
+    },
+    "metrics": {
+      "mse_normalized": 0.1418289691209793,
+      "mae_normalized": 0.1907370686531067,
+      "per_feature_mae_raw": {
+        "map_value": 6.697519779205322,
+        "heart_rate": 5.081053733825684,
+        "lactate": 0.06402979791164398,
+        "urine_output": 11.68959903717041,
+        "creatinine": 0.03624865412712097
+      },
+      "persistence_mae_raw": {
+        "map_value": 7.523170471191406,
+        "heart_rate": 5.182791233062744,
+        "lactate": 0.028653906658291817,
+        "urine_output": 11.29097843170166,
+        "creatinine": 0.017095552757382393
+      },
+      "n_windows": 100000,
+      "best_epoch": 10,
+      "best_val_loss": 0.13555313444932302,
+      "window_hours": 12,
+      "hidden_size": 64,
+      "parameters": 18629,
+      "device": "cpu",
+      "splits": {
+        "train": {
+          "patients": 8573,
+          "stays": 12086
+        },
+        "val": {
+          "patients": 1837,
+          "stays": 2625
+        },
+        "test": {
+          "patients": 1838,
+          "stays": 2570
+        }
+      }
+    }
+  },
+  "drl_policy": {
+    "config": {
+      "embedding_size": 64,
+      "hidden_size": 256,
+      "n_actions": 25,
+      "action_grid": 5,
+      "gamma": 0.99,
+      "cql_alpha": 0.5,
+      "dueling": true
+    },
+    "extra": {
+      "best_epoch": 5,
+      "best_val_td_mse": 0.7242105703735352,
+      "algorithm": "CQL (discrete) with dueling Q-network",
+      "offline_only": true,
+      "state": "frozen Phase 4 LSTM embedding (64-dim, 12h window)",
+      "device": "cpu"
+    },
+    "training": {
+      "seed": 42,
+      "epochs": 10,
+      "batch_size": 512,
+      "learning_rate": 0.001,
+      "gamma": 0.99,
+      "cql_alpha": 0.5,
+      "hidden_size": 256,
+      "target_update": 500,
+      "max_train_transitions": 300000,
+      "num_threads": 3,
+      "device": "cpu"
+    },
+    "metrics": {
+      "algorithm": "CQL (discrete) with dueling Q-network",
+      "offline_only": true,
+      "state": "frozen Phase 4 LSTM embedding",
+      "best_epoch": 5,
+      "best_val_td_mse": 0.7242105703735352,
+      "test": {
+        "td_mse": 0.7640727089691162,
+        "cql_penalty": 1.8840525632476806,
+        "mean_q": -0.7270861184501648,
+        "n": 100000,
+        "behavior_agreement": 0.40111
+      },
+      "greedy_action_distribution": [
+        {
+          "action_id": 5,
+          "iv_fluid_level": 1,
+          "vasopressor_level": 0,
+          "share": 0.54824
+        },
+        {
+          "action_id": 0,
+          "iv_fluid_level": 0,
+          "vasopressor_level": 0,
+          "share": 0.39351
+        },
+        {
+          "action_id": 8,
+          "iv_fluid_level": 1,
+          "vasopressor_level": 3,
+          "share": 0.03233
+        },
+        {
+          "action_id": 6,
+          "iv_fluid_level": 1,
+          "vasopressor_level": 1,
+          "share": 0.01646
+        },
+        {
+          "action_id": 9,
+          "iv_fluid_level": 1,
+          "vasopressor_level": 4,
+          "share": 0.00435
+        },
+        {
+          "action_id": 24,
+          "iv_fluid_level": 4,
+          "vasopressor_level": 4,
+          "share": 0.00364
+        },
+        {
+          "action_id": 21,
+          "iv_fluid_level": 4,
+          "vasopressor_level": 1,
+          "share": 0.00069
+        },
+        {
+          "action_id": 7,
+          "iv_fluid_level": 1,
+          "vasopressor_level": 2,
+          "share": 0.00026
+        },
+        {
+          "action_id": 16,
+          "iv_fluid_level": 3,
+          "vasopressor_level": 1,
+          "share": 0.00023
+        },
+        {
+          "action_id": 15,
+          "iv_fluid_level": 3,
+          "vasopressor_level": 0,
+          "share": 0.0002
+        }
+      ],
+      "n_actions": 25,
+      "gamma": 0.99,
+      "cql_alpha": 0.5,
+      "hidden_size": 256,
+      "parameters": 90138,
+      "device": "cpu",
+      "splits": {
+        "train_transitions": 1724763,
+        "val_transitions": 380895,
+        "test_transitions": 370981
+      },
+      "reward_summary": {
+        "dense_mean": 0.006217417307198048,
+        "terminal_mean": 4.1325554847717285,
+        "min": -10.18366813659668,
+        "max": 10.100000381469727
+      }
+    }
+  },
+  "reward": {
+    "formula": "clip(map_weight*(MAP_t1-MAP_t), +/-map_clip) + clip(lactate_weight*(lactate_t-lactate_t1), +/-lactate_clip) + clip(creatinine_weight*(creatinine_t-creatinine_t1), +/-creatinine_clip) + urine_bonus if urine_t1 >= urine_target else urine_penalty - vasopressor_penalty_per_level*vasopressor_level - fluid_penalty_per_250ml*(iv_fluid_ml/250) + terminal_survival if survived else terminal_death (terminal hour only)",
+    "config": {
+      "map_weight": 0.02,
+      "map_clip": 0.5,
+      "lactate_weight": 0.3,
+      "lactate_clip": 1.0,
+      "creatinine_weight": 1.0,
+      "creatinine_clip": 1.0,
+      "urine_target_ml_per_hour": 30.0,
+      "urine_bonus": 0.1,
+      "urine_penalty": -0.1,
+      "vasopressor_penalty_per_level": 0.02,
+      "fluid_penalty_per_250ml": 0.005,
+      "terminal_survival": 10.0,
+      "terminal_death": -10.0
+    },
+    "terminal_label_source": "hosp/admissions.csv.gz:hospital_expire_flag",
+    "units": {
+      "map_value": "mmHg",
+      "lactate": "mmol/L",
+      "creatinine": "mg/dL",
+      "urine_output": "mL/hour",
+      "iv_fluid_ml": "mL/hour",
+      "vasopressor_level": "0-4 NE-equivalent bin"
+    },
+    "note": "Hand-set shaping confirmed with the project owner; a research prototype reward, not a validated clinical utility function."
+  },
+  "data": {
+    "trajectories": {
+      "path": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\trajectories.parquet",
+      "sha256": "b91992e7744dc2d62579b320b45f2c75ade9828087cf97d88e7388b3d6aeb6fb"
+    },
+    "action_space": {
+      "path": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\action_space.json",
+      "sha256": "8a4c175437a4c8d1147cb995382df522513485a4135e6ffd88ae74f977b204b8"
+    },
+    "excluded": {
+      "state_embeddings.f16.npy": "derived DRL training cache (trailing-window embeddings); regenerated from encoder.pt + trajectories on demand"
+    }
+  },
+  "environment": {
+    "python": "3.15.0",
+    "torch": "2.15.0+cpu",
+    "numpy": "2.5.4",
+    "platform": "Windows-10-10.0.19045-SP0"
+  },
+  "git": {
+    "commit": "83f9f1a77bd4e3d3ef3826efcc9bfbe59454d639",
+    "dirty": true
+  }
+}

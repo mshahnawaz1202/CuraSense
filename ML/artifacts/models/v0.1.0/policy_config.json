@@ -1,3 +1,181 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:6d0fb5f7c8ee148f54033f6a585cccb81bec6a6e05a18e2da29f448d501a0cc9
-size 5220
+{
+  "config": {
+    "embedding_size": 64,
+    "hidden_size": 256,
+    "n_actions": 25,
+    "action_grid": 5,
+    "gamma": 0.99,
+    "cql_alpha": 0.5,
+    "dueling": true
+  },
+  "encoder": {
+    "path": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\temporal_model\\encoder.pt",
+    "model_type": "LSTM",
+    "window_hours": 12,
+    "embedding_size": 64,
+    "feature_columns": [
+      "map_value",
+      "heart_rate",
+      "lactate",
+      "urine_output",
+      "creatinine"
+    ],
+    "normalization": "use feature_stats embedded in encoder.pt",
+    "feature_stats_path": "D:\\FYP\\Code\\CuraSense\\ML\\artifacts\\drl_policy\\preprocessing_stats.json"
+  },
+  "action_space": {
+    "time_step_hours": 1,
+    "n_actions": 25,
+    "grid": "5x5",
+    "action_id_formula": "iv_fluid_level * 5 + vasopressor_level",
+    "iv_fluid": {
+      "unit": "mL during the hour",
+      "levels": {
+        "0": "0 mL (no crystalloid)",
+        "1": "1-250 mL",
+        "2": "251-500 mL",
+        "3": "501-1000 mL",
+        "4": "> 1000 mL"
+      },
+      "upper_bounds": [
+        250,
+        500,
+        1000
+      ]
+    },
+    "vasopressor": {
+      "unit": "norepinephrine-equivalent mcg/kg/min (hourly time-weighted average)",
+      "levels": {
+        "0": "0 (no vasopressor)",
+        "1": "0 < x <= 0.10",
+        "2": "0.10 < x <= 0.20",
+        "3": "0.20 < x <= 0.40",
+        "4": "x > 0.40"
+      },
+      "upper_bounds": [
+        0.1,
+        0.2,
+        0.4
+      ],
+      "conversion_factors": {
+        "221906": {
+          "unit": "mcg/kg/min",
+          "factor": 1.0
+        },
+        "221289": {
+          "unit": "mcg/kg/min",
+          "factor": 1.0
+        },
+        "229617": {
+          "unit": "mcg/kg/min",
+          "factor": 1.0
+        },
+        "221662": {
+          "unit": "mcg/kg/min",
+          "factor": 0.01
+        },
+        "221749": {
+          "unit": "mcg/kg/min",
+          "factor": 0.1
+        },
+        "229630": {
+          "unit": "mcg/kg/min",
+          "factor": 0.1
+        },
+        "229632": {
+          "unit": "mcg/kg/min",
+          "factor": 0.1
+        },
+        "222315": {
+          "unit": "units/hour",
+          "factor": 0.041666666666666664
+        }
+      },
+      "note": "NE-equivalent conversion is a documented research approximation, not a validated clinical dosing protocol. Angiotensin II and inotropes are excluded."
+    },
+    "crystalloid_itemids": [
+      220953,
+      220955,
+      220956,
+      225158,
+      225159,
+      225161,
+      225823,
+      225825,
+      225827,
+      225828,
+      225941
+    ],
+    "excluded_fluid_itemids": {
+      "226364": "OR Crystalloid Intake \u2014 whole-case total, not hourly",
+      "226375": "PACU Crystalloid Intake \u2014 whole-case total, not hourly"
+    },
+    "max_crystalloid_order_ml": 20000.0,
+    "max_hourly_crystalloid_ml": 5000.0,
+    "vasopressor_rate_caps": {
+      "221906": 3.0,
+      "221289": 3.0,
+      "229617": 3.0,
+      "221662": 30.0,
+      "221749": 15.0,
+      "229630": 15.0,
+      "229632": 15.0,
+      "222315": 10.0
+    },
+    "urine_itemids": {
+      "positive": [
+        226557,
+        226558,
+        226559,
+        226560,
+        226561,
+        226563,
+        226564,
+        226565,
+        226567,
+        226584,
+        227489
+      ],
+      "negative": [
+        227488
+      ]
+    },
+    "urine_output_definition": "trailing 6-hour average urine rate (mL/hour); hours with no charted output count as zero"
+  },
+  "reward": {
+    "formula": "clip(map_weight*(MAP_t1-MAP_t), +/-map_clip) + clip(lactate_weight*(lactate_t-lactate_t1), +/-lactate_clip) + clip(creatinine_weight*(creatinine_t-creatinine_t1), +/-creatinine_clip) + urine_bonus if urine_t1 >= urine_target else urine_penalty - vasopressor_penalty_per_level*vasopressor_level - fluid_penalty_per_250ml*(iv_fluid_ml/250) + terminal_survival if survived else terminal_death (terminal hour only)",
+    "config": {
+      "map_weight": 0.02,
+      "map_clip": 0.5,
+      "lactate_weight": 0.3,
+      "lactate_clip": 1.0,
+      "creatinine_weight": 1.0,
+      "creatinine_clip": 1.0,
+      "urine_target_ml_per_hour": 30.0,
+      "urine_bonus": 0.1,
+      "urine_penalty": -0.1,
+      "vasopressor_penalty_per_level": 0.02,
+      "fluid_penalty_per_250ml": 0.005,
+      "terminal_survival": 10.0,
+      "terminal_death": -10.0
+    },
+    "terminal_label_source": "hosp/admissions.csv.gz:hospital_expire_flag",
+    "units": {
+      "map_value": "mmHg",
+      "lactate": "mmol/L",
+      "creatinine": "mg/dL",
+      "urine_output": "mL/hour",
+      "iv_fluid_ml": "mL/hour",
+      "vasopressor_level": "0-4 NE-equivalent bin"
+    },
+    "note": "Hand-set shaping confirmed with the project owner; a research prototype reward, not a validated clinical utility function."
+  },
+  "extra": {
+    "best_epoch": 5,
+    "best_val_td_mse": 0.7242105703735352,
+    "algorithm": "CQL (discrete) with dueling Q-network",
+    "offline_only": true,
+    "state": "frozen Phase 4 LSTM embedding (64-dim, 12h window)",
+    "device": "cpu"
+  }
+}

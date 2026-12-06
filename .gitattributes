@@ -1,1 +1,7 @@
+# Large research artefacts stay in Git LFS.
 ML/artifacts/** filter=lfs diff=lfs merge=lfs -text
+
+# The frozen model version is small (~0.9 MB) and is bundled into the deployed
+# API, so it must be stored as real bytes. LFS pointer files would break the
+# model loader on hosts that do not fetch LFS objects.
+ML/artifacts/models/** -filter -diff -merge

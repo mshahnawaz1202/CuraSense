@@ -1,3 +1,28 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:568e84c613d9cdc3f7a397350a5908d837949df59d82da303a0d6b2b1177c0c5
-size 1274
+{
+  "formula": "clip(map_weight*(MAP_t1-MAP_t), +/-map_clip) + clip(lactate_weight*(lactate_t-lactate_t1), +/-lactate_clip) + clip(creatinine_weight*(creatinine_t-creatinine_t1), +/-creatinine_clip) + urine_bonus if urine_t1 >= urine_target else urine_penalty - vasopressor_penalty_per_level*vasopressor_level - fluid_penalty_per_250ml*(iv_fluid_ml/250) + terminal_survival if survived else terminal_death (terminal hour only)",
+  "config": {
+    "map_weight": 0.02,
+    "map_clip": 0.5,
+    "lactate_weight": 0.3,
+    "lactate_clip": 1.0,
+    "creatinine_weight": 1.0,
+    "creatinine_clip": 1.0,
+    "urine_target_ml_per_hour": 30.0,
+    "urine_bonus": 0.1,
+    "urine_penalty": -0.1,
+    "vasopressor_penalty_per_level": 0.02,
+    "fluid_penalty_per_250ml": 0.005,
+    "terminal_survival": 10.0,
+    "terminal_death": -10.0
+  },
+  "terminal_label_source": "hosp/admissions.csv.gz:hospital_expire_flag",
+  "units": {
+    "map_value": "mmHg",
+    "lactate": "mmol/L",
+    "creatinine": "mg/dL",
+    "urine_output": "mL/hour",
+    "iv_fluid_ml": "mL/hour",
+    "vasopressor_level": "0-4 NE-equivalent bin"
+  },
+  "note": "Hand-set shaping confirmed with the project owner; a research prototype reward, not a validated clinical utility function."
+}

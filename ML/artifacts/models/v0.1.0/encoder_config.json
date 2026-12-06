@@ -1,3 +1,86 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:8ac376081d531a5a033d48f38164e1a5a24816646172c81bd3d2e55420824d84
-size 2224
+{
+  "config": {
+    "model_type": "LSTM",
+    "input_size": 5,
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.1,
+    "window_hours": 12,
+    "output_size": 5
+  },
+  "feature_stats": {
+    "feature_columns": [
+      "map_value",
+      "heart_rate",
+      "lactate",
+      "urine_output",
+      "creatinine"
+    ],
+    "feature_labels": {
+      "map_value": "Mean Arterial Pressure",
+      "heart_rate": "Heart Rate",
+      "lactate": "Lactate",
+      "urine_output": "Urine Output",
+      "creatinine": "Creatinine"
+    },
+    "feature_units": {
+      "map_value": "mmHg",
+      "heart_rate": "beats/min",
+      "lactate": "mmol/L",
+      "urine_output": "mL/hour",
+      "creatinine": "mg/dL"
+    },
+    "stats": {
+      "map_value": {
+        "median": 75.0,
+        "mean": 76.77372138330462,
+        "std": 14.741733362481035,
+        "min": 20.0,
+        "max": 200.0,
+        "count": 1724763
+      },
+      "heart_rate": {
+        "median": 89.0,
+        "mean": 90.35178970792246,
+        "std": 18.447004228065488,
+        "min": 20.0,
+        "max": 250.0,
+        "count": 1724763
+      },
+      "lactate": {
+        "median": 1.399999976158142,
+        "mean": 1.7528775068470326,
+        "std": 1.4952204221712684,
+        "min": 0.10000000149011612,
+        "max": 29.0,
+        "count": 1724763
+      },
+      "urine_output": {
+        "median": 43.33333206176758,
+        "mean": 63.2354248077012,
+        "std": 74.22600887741274,
+        "min": 0.0,
+        "max": 2000.0,
+        "count": 1724763
+      },
+      "creatinine": {
+        "median": 1.2000000476837158,
+        "mean": 1.7591255683279439,
+        "std": 1.535203464533868,
+        "min": 0.10000000149011612,
+        "max": 21.899999618530273,
+        "count": 1724763
+      }
+    },
+    "imputation": "median from training-cohort observed values",
+    "normalization": "(value - mean) / std",
+    "split": "train patients only (70/15/15 patient-level split)"
+  },
+  "extra": {
+    "best_epoch": 10,
+    "best_val_loss": 0.13555313444932302,
+    "objective": "next-hour state prediction (MSE)",
+    "device": "cpu",
+    "window_hours": 12
+  }
+}
