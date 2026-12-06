@@ -44,3 +44,5 @@ DEPLOY_SECRETS*.md
 Hugging_token.txt
 hugging_token.txt
 .vercel/
+
+.env.local

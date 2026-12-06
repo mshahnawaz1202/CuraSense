@@ -14,6 +14,14 @@ frontend.
 > uncertainty/OOD detection, explanations, counterfactual analysis, simulation,
 > and full policy evaluation are not implemented in this milestone.
 
+## Live deployment
+
+- Frontend: <https://cura-sense-topaz.vercel.app>
+- API: <https://curasense-api-swz-ultra-1202s-projects.vercel.app> (docs at `/docs`, health at `/health`)
+
+Both run on free tiers: React/Vite on Vercel, FastAPI + NumPy inference on
+Vercel Python Functions, PostgreSQL on Neon. No credit card is required.
+
 ## What is included
 
 - MIMIC-IV sanity checking and ICD-code-based sepsis cohort selection.
