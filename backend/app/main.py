@@ -12,6 +12,7 @@ explanation, counterfactual or simulation logic is implemented yet.
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import numpy as np
@@ -55,10 +56,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Allow the Vite dev server (localhost:5173) to call the API during development.
+# Allow the Vite dev server (localhost:5173) and any deployed frontend.
+# Deployed origins come from ALLOWED_ORIGINS (comma-separated) so no code
+# change is needed when the frontend URL changes.
+_default_origins = ["http://localhost:5173", "http://localhost:4173"]
+_extra_origins = [
+    origin.strip()
+    for origin in os.environ.get("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[*_default_origins, *_extra_origins],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

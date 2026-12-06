@@ -36,3 +36,8 @@ RUN.md
 ML/figures/
 PROJECT_EXPLANATION.md
 OOD_Input.txt
+
+# ----- Local deployment secrets (never commit) -----
+DEPLOY_SECRETS.local.md
+DEPLOY_SECRETS*.md
+.secrets/
