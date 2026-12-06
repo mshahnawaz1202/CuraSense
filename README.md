@@ -175,6 +175,37 @@ ACCESS_TOKEN_MINUTES=480
 explicit version such as `v0.1.0` when a specific artifact is required.
 `MODEL_STORAGE_PATH` may also be an absolute Windows path.
 
+### Environment variables (local and deployment)
+
+The same variables work locally and on a deployed backend. Use placeholders
+below for your own values. **Never commit real secrets** — the actual values
+live in the git-ignored `DEPLOY_SECRETS.local.md`.
+
+| Variable | Required | Example / purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | `postgresql://user:password@host:5432/curasense_db?sslmode=require` — local PostgreSQL or Neon (use the **pooled** string at runtime, the **direct** string for migrations) |
+| `MODEL_STORAGE_PATH` | yes | `ML/artifacts/models` (resolved from the repo root, so it also works when the backend runs with a `backend/` root directory) |
+| `MODEL_VERSION` | yes | `latest`, or an explicit version such as `v0.1.0` |
+| `JWT_SECRET` | yes | long random string; generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Use a different value per environment |
+| `ACCESS_TOKEN_MINUTES` | no | session lifetime in minutes (default `480`) |
+| `ALLOWED_ORIGINS` | deployment | comma-separated extra CORS origins, e.g. `https://your-app.vercel.app`. `http://localhost:5173` is always allowed |
+| `SMTP_HOST` | optional | `smtp.gmail.com` — required only for real email delivery (OTP / verification) |
+| `SMTP_PORT` | optional | `587` (STARTTLS) or `465` (SSL) |
+| `SMTP_USERNAME` | optional | SMTP login user |
+| `SMTP_PASSWORD` | optional | SMTP app password (keep secret) |
+| `SMTP_FROM` | optional | sender address shown in emails |
+| `SMTP_USE_TLS` / `SMTP_USE_SSL` | optional | `true` / `false`; inferred from the port when unset |
+| `FRONTEND_URL` | optional | deployed frontend URL used for the "Open CuraSense" email button |
+| `PUBLIC_BASE_URL` | optional | deployed backend URL used for the hosted copy-code page |
+
+For the frontend, set one build-time variable in the host (e.g. Vercel):
+
+| Variable | Example |
+|---|---|
+| `VITE_API_BASE_URL` | `https://your-backend.onrender.com` |
+
+When it is unset the frontend falls back to `http://localhost:8000`.
+
 ## Database setup
 
 For the complete PostgreSQL installation, migration, integration, backup, and
