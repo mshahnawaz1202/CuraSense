@@ -41,3 +41,6 @@ OOD_Input.txt
 DEPLOY_SECRETS.local.md
 DEPLOY_SECRETS*.md
 .secrets/
+Hugging_token.txt
+hugging_token.txt
+.vercel/

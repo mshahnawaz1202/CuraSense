@@ -1,0 +1,31 @@
+# Vercel upload/bundle exclusions.
+# Only the FastAPI app, its config, and the frozen model version are needed.
+# Everything large or sensitive stays out of the deployment upload.
+
+frontend/
+ML/venv/
+ML/models/
+ML/figures/
+ML/artifacts/drl_policy/
+ML/artifacts/temporal_model/
+backend/venv/
+data/
+docs/
+deploy/
+.git/
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Local secrets / notes
+.env
+backend/.env
+DEPLOY_SECRETS*.md
+Hugging_token.txt
+hugging_token.txt
+cred.txt
+RUN.md
+OOD_Input.txt
+PROJECT_EXPLANATION.md

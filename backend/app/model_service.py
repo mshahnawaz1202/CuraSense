@@ -97,13 +97,25 @@ def _load():
     if str(ML_MODELS_DIR) not in sys.path:
         sys.path.insert(0, str(ML_MODELS_DIR))
 
-    import torch
-    from save_artifact import load_model
+    # Local installs carry PyTorch and load the .pt artifacts directly.  Hosts
+    # where torch does not fit in the deployment bundle (Vercel Functions) use
+    # the NumPy twin of the same frozen weights.
+    try:
+        import torch
+        from save_artifact import load_model as load_torch_model
+    except (ImportError, OSError):
+        from .numpy_inference import load_model as load_numpy_model
+
+        return load_numpy_model(
+            model_version(),
+            storage_root=str(storage_root()),
+            verify_hashes=True,
+        )
 
     # Tiny LSTM forward passes: more threads cost latency and memory here.
     torch.set_num_threads(int(os.environ.get("TORCH_NUM_THREADS", "1")))
 
-    bundle = load_model(model_version(), storage_root=str(storage_root()), verify_hashes=True)
+    bundle = load_torch_model(model_version(), storage_root=str(storage_root()), verify_hashes=True)
 
     if tuple(bundle.feature_columns) != FEATURE_COLUMNS:
         raise RuntimeError(

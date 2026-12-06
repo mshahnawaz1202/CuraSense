@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "backend/app/main.py": {
+      "maxDuration": 30,
+      "includeFiles": "ML/artifacts/models/**",
+      "excludeFiles": "{frontend/**,ML/venv/**,ML/models/**,ML/figures/**,ML/artifacts/drl_policy/**,ML/artifacts/temporal_model/**,backend/venv/**,data/**,docs/**,deploy/**,.git/**,**/__pycache__/**,**/*.pyc,**/*.pyo,backend/.env,*.local.md,DEPLOY_SECRETS*.md,cred.txt,Hugging_token.txt,hugging_token.txt,RUN.md,OOD_Input.txt,PROJECT_EXPLANATION.md}"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+[project]
+name = "curasense-api"
+version = "0.1.0"
+description = "CuraSense FastAPI backend, deployed as Vercel Functions"
+requires-python = ">=3.12"
+
+# Deployment-only dependencies. The ML training/export tooling still uses
+# backend/requirements.txt (with PyTorch); the backend itself runs on the
+# NumPy twin of the frozen weights here.
+dependencies = [
+    "fastapi>=0.117",
+    "uvicorn>=0.30",
+    "numpy>=2.0",
+    "psycopg2-binary>=2.9",
+    "bcrypt>=4.1",
+    "python-jose>=3.3",
+]
+
+[tool.vercel]
+entrypoint = "backend.app.main:app"
