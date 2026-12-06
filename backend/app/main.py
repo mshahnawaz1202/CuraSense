@@ -121,6 +121,17 @@ async def validation_exception_handler(_: Request, exc: RequestValidationError) 
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+@app.get("/", include_in_schema=False)
+def root():
+    """Landing payload so the API root is not a bare 404."""
+    return {
+        "status": "ok",
+        "project": "CuraSense API",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
 @app.get("/health")
 def health_check():
     """Basic liveness probe — confirms the API is running."""
