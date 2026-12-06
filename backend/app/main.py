@@ -146,19 +146,23 @@ def health_check():
 @app.post("/patient-states", status_code=201, response_model=PatientStateCreated)
 def create_patient_state(
     payload: PatientStateIn,
-    _: dict = Depends(current_clinician),
+    clinician: dict = Depends(current_clinician),
 ):
     """Validate and store one patient state (UC-01, FR-01–FR-06)."""
+    clinician_id = int(clinician["sub"])
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
                 context = payload.additional_features
                 patient_id = repository.get_or_create_patient(
                     cur,
+                    clinician_id,
                     payload.patient_id,
                     context.full_name if context else None,
                 )
                 state_id = repository.insert_state(cur, patient_id, payload.model_dump())
+    except repository.PatientOwnershipError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except psycopg2.errors.UniqueViolation as exc:
         if exc.diag.constraint_name != "patient_state_record_patient_timestamp_key":
             raise
@@ -184,7 +188,7 @@ def create_patient_state(
 @app.post("/recommendations", response_model=RecommendationOut)
 def create_recommendation(
     payload: RecommendationRequest,
-    _: dict = Depends(current_clinician),
+    clinician: dict = Depends(current_clinician),
 ) -> RecommendationOut:
     """Return the deterministic policy action for a stored state (UC-02 core slice).
 
@@ -192,9 +196,10 @@ def create_recommendation(
     patient's previous stored recommendation because this build has no
     administered-treatment log (see app/safety.py).
     """
+    clinician_id = int(clinician["sub"])
     with get_connection() as conn:
         with conn.cursor() as cur:
-            state = repository.fetch_state(cur, payload.state_id)
+            state = repository.fetch_state(cur, payload.state_id, clinician_id)
             if state is None:
                 raise HTTPException(
                     status_code=404,

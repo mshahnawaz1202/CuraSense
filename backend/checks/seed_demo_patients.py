@@ -1,5 +1,9 @@
 #!/usr/bin/env python
-"""Seed named demo patients with states and real policy recommendations.
+"""Seed named demo patients for ONE clinician account (optional, manual).
+
+The script is not run automatically: a fresh account always starts with an empty
+dashboard, and every patient belongs to the account that created it. This helper
+is for intentionally populating a demo account.
 
 The clinical values are illustrative demo data, not records of real people.
 Each patient gets three hourly states, and the newest state is scored by the
@@ -8,7 +12,7 @@ states are matched by (patient_id, timestamp) and an existing recommendation is
 left untouched.
 
 Example:
-    backend\\venv\\Scripts\\python.exe backend\\checks\\seed_demo_patients.py
+    backend\\venv\\Scripts\\python.exe backend\\checks\\seed_demo_patients.py --email shahnawaz@clinician.com
 """
 
 from __future__ import annotations
@@ -122,6 +126,96 @@ DEMO_PATIENTS = [
             (62.0, 120.0, 4.2, 16.0, 1.90),
         ],
     ),
+    (
+        900007,
+        "Ayesha Siddiqui",
+        "ICU-07",
+        58,
+        "Female",
+        68,
+        2,
+        6,
+        [
+            (63.0, 114.0, 4.4, 17.0, 1.95),
+            (62.0, 112.0, 4.2, 19.0, 1.90),
+            (63.0, 110.0, 4.0, 21.0, 1.85),
+        ],
+    ),
+    (
+        900008,
+        "Fatima Noor",
+        "ICU-08",
+        34,
+        "Female",
+        60,
+        1,
+        6,
+        [
+            (71.0, 104.0, 2.9, 30.0, 1.10),
+            (72.0, 102.0, 2.7, 32.0, 1.05),
+            (73.0, 100.0, 2.5, 34.0, 1.00),
+        ],
+    ),
+    (
+        900009,
+        "Bilal Khan",
+        "ICU-09",
+        49,
+        "Male",
+        88,
+        3,
+        6,
+        [
+            (55.0, 130.0, 5.8, 6.0, 2.50),
+            (56.0, 128.0, 5.6, 7.0, 2.45),
+            (57.0, 126.0, 5.4, 8.0, 2.40),
+        ],
+    ),
+    (
+        900010,
+        "Sana Malik",
+        "ICU-10",
+        41,
+        "Female",
+        72,
+        2,
+        6,
+        [
+            (65.0, 112.0, 4.1, 18.0, 1.75),
+            (64.0, 114.0, 4.3, 16.0, 1.80),
+            (63.0, 116.0, 4.4, 15.0, 1.85),
+        ],
+    ),
+    (
+        900011,
+        "Usman Tariq",
+        "ICU-11",
+        67,
+        "Male",
+        80,
+        4,
+        6,
+        [
+            (58.0, 124.0, 5.2, 9.0, 2.30),
+            (59.0, 122.0, 5.0, 10.0, 2.25),
+            (60.0, 120.0, 4.8, 12.0, 2.20),
+        ],
+    ),
+    (
+        900012,
+        "Hira Shah",
+        "ICU-12",
+        29,
+        "Female",
+        55,
+        1,
+        6,
+        [
+            (74.0, 96.0, 2.4, 36.0, 0.95),
+            (75.0, 94.0, 2.2, 38.0, 0.90),
+            (76.0, 92.0, 2.0, 40.0, 0.85),
+        ],
+    ),
 ]
 
 
@@ -131,6 +225,11 @@ def parse_args() -> argparse.Namespace:
         "--dry-run",
         action="store_true",
         help="validate the data and model without writing to PostgreSQL",
+    )
+    parser.add_argument(
+        "--email",
+        default="shahnawaz@clinician.com",
+        help="clinician account that will own the demo patients",
     )
     return parser.parse_args()
 
@@ -160,7 +259,7 @@ def build_window(cur, patient_id: int, timestamp: datetime) -> np.ndarray:
     return states
 
 
-def seed_patient(cur, spec, dry_run: bool) -> str:
+def seed_patient(cur, clinician_id: int, spec, dry_run: bool) -> str:
     (
         patient_id,
         full_name,
@@ -174,7 +273,7 @@ def seed_patient(cur, spec, dry_run: bool) -> str:
     ) = spec
 
     if not dry_run:
-        repository.get_or_create_patient(cur, patient_id, full_name)
+        repository.get_or_create_patient(cur, clinician_id, patient_id, full_name)
 
     latest_state_id = None
     latest_timestamp = None
@@ -229,9 +328,21 @@ def main() -> int:
     failures = 0
     with get_connection() as conn:
         with conn.cursor() as cur:
+            cur.execute(
+                "SELECT clinician_id FROM clinicians WHERE lower(email) = lower(%s)",
+                (args.email,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise SystemExit(
+                    f"ERROR: no clinician with email {args.email!r}. "
+                    "Create the account first (backend/checks/seed_clinician.py)."
+                )
+            clinician_id = int(row[0])
+
             for spec in DEMO_PATIENTS:
                 try:
-                    print(seed_patient(cur, spec, args.dry_run))
+                    print(seed_patient(cur, clinician_id, spec, args.dry_run))
                 except Exception as exc:  # keep going so one bad row is visible
                     failures += 1
                     print(f"{spec[1]}: FAILED — {exc}", file=sys.stderr)

@@ -220,7 +220,11 @@ export default function Profile() {
                 <ShieldCheck size={14} aria-hidden="true" />
                 Clinician ID
               </dt>
-              <dd>{clinician?.clinician_id ?? "—"}</dd>
+              <dd>
+                {clinician?.clinician_id != null
+                  ? `CS-${String(clinician.clinician_id).padStart(2, "0")}`
+                  : "—"}
+              </dd>
             </div>
           </dl>
         </section>

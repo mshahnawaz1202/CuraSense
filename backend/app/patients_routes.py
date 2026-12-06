@@ -72,11 +72,12 @@ def _safety_for(cur, row: dict[str, Any]) -> dict[str, object]:
 
 
 @router.get("", response_model=PatientListResponse)
-def list_patients(_: dict = Depends(current_clinician)) -> PatientListResponse:
-    """Every patient with their latest state and recommendation safety status."""
+def list_patients(clinician: dict = Depends(current_clinician)) -> PatientListResponse:
+    """Every patient owned by the signed-in clinician, with latest safety status."""
+    clinician_id = int(clinician["sub"])
     with get_connection() as conn:
         with conn.cursor() as cur:
-            rows = repository.list_patients(cur)
+            rows = repository.list_patients(cur, clinician_id)
             items = []
             for row in rows:
                 recommendation = None
@@ -107,7 +108,7 @@ def list_patients(_: dict = Depends(current_clinician)) -> PatientListResponse:
 def update_patient(
     patient_id: int,
     payload: PatientUpdateRequest,
-    _: dict = Depends(current_clinician),
+    clinician: dict = Depends(current_clinician),
 ) -> PatientOut:
     """Update the editable bedside details for one patient.
 
@@ -115,13 +116,14 @@ def update_patient(
     its state history to the new identifier. Clinical measurements are stored
     separately by the next POST /patient-states call.
     """
+    clinician_id = int(clinician["sub"])
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
                 new_id = repository.update_patient_identity(
-                    cur, patient_id, payload.patient_id, payload.full_name
+                    cur, clinician_id, patient_id, payload.patient_id, payload.full_name
                 )
-                row = repository.fetch_patient(cur, new_id)
+                row = repository.fetch_patient(cur, clinician_id, new_id)
     except LookupError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -150,15 +152,20 @@ def update_patient(
 def update_patient_status(
     patient_id: int,
     payload: PatientStatusUpdate,
-    _: dict = Depends(current_clinician),
+    clinician: dict = Depends(current_clinician),
 ) -> PatientOut:
     """Change the clinician-facing patient status from the table or patient view."""
+    clinician_id = int(clinician["sub"])
     with get_connection() as conn:
         with conn.cursor() as cur:
             updated = repository.update_patient_status(
-                cur, patient_id, payload.status
+                cur, clinician_id, patient_id, payload.status
             )
-            row = repository.fetch_patient(cur, patient_id) if updated else None
+            row = (
+                repository.fetch_patient(cur, clinician_id, patient_id)
+                if updated
+                else None
+            )
 
     if not updated or row is None:
         raise HTTPException(
@@ -170,12 +177,13 @@ def update_patient_status(
 
 @router.get("/{patient_id}", response_model=PatientDetailResponse)
 def get_patient(
-    patient_id: int, _: dict = Depends(current_clinician)
+    patient_id: int, clinician: dict = Depends(current_clinician)
 ) -> PatientDetailResponse:
-    """One patient, their state history, and their latest full recommendation."""
+    """One patient owned by the signed-in clinician, with history and recommendation."""
+    clinician_id = int(clinician["sub"])
     with get_connection() as conn:
         with conn.cursor() as cur:
-            row = repository.fetch_patient(cur, patient_id)
+            row = repository.fetch_patient(cur, clinician_id, patient_id)
             if row is None:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,

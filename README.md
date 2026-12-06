@@ -27,6 +27,14 @@ frontend.
 Both run on free tiers: React/Vite on Vercel, FastAPI + NumPy inference on
 Vercel Python Functions, PostgreSQL on Neon. No credit card is required.
 
+### Accounts and patient data
+
+Each clinician account owns its own patients. A new account starts with an
+empty dashboard, and `GET /patients`, patient details, status/identity updates,
+dashboard counts and recommendations are all scoped to the signed-in account.
+Demo patients are **not** seeded automatically; `backend/checks/seed_demo_patients.py`
+can populate one account explicitly via `--email`.
+
 The first API request after a period of inactivity can take a couple of seconds
 (Vercel cold start); subsequent requests are fast.
 

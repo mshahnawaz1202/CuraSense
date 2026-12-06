@@ -13,9 +13,10 @@ router = APIRouter(tags=["dashboard"])
 
 
 @router.get("/dashboard/stats", response_model=DashboardStats)
-def dashboard_stats(_: dict = Depends(current_clinician)) -> DashboardStats:
-    """Aggregate counts shown in the dashboard's Patient Statistics panel."""
+def dashboard_stats(clinician: dict = Depends(current_clinician)) -> DashboardStats:
+    """Aggregate counts for the signed-in clinician's own patients."""
+    clinician_id = int(clinician["sub"])
     with get_connection() as conn:
         with conn.cursor() as cur:
-            stats = repository.fetch_dashboard_stats(cur)
+            stats = repository.fetch_dashboard_stats(cur, clinician_id)
     return DashboardStats(**stats)
