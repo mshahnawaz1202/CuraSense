@@ -16,11 +16,19 @@ frontend.
 
 ## Live deployment
 
-- Frontend: <https://cura-sense-topaz.vercel.app>
-- API: <https://curasense-api-swz-ultra-1202s-projects.vercel.app> (docs at `/docs`, health at `/health`)
+| Piece | URL | Status |
+|---|---|---|
+| Frontend | <https://cura-sense-topaz.vercel.app> | 200 OK |
+| Backend API | <https://curasense-api-swz-ultra-1202s-projects.vercel.app> | 200 OK |
+| Short API alias | <https://curasense-api.vercel.app> | 200 OK |
+| Health check | <https://curasense-api.vercel.app/health> | `{"status":"ok","model_artifact":"v0.1.0"}` |
+| API docs | <https://curasense-api.vercel.app/docs> | 200 OK |
 
 Both run on free tiers: React/Vite on Vercel, FastAPI + NumPy inference on
 Vercel Python Functions, PostgreSQL on Neon. No credit card is required.
+
+The first API request after a period of inactivity can take a couple of seconds
+(Vercel cold start); subsequent requests are fast.
 
 ## What is included
 
