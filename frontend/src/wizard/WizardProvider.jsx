@@ -171,8 +171,20 @@ export default function WizardProvider({ children }) {
         setStateId(currentStateId);
       }
 
-      const result = await api.createRecommendation(currentStateId, token);
+      // The status selected in Add Patient is authoritative. The state insert
+      // may create the row with the schema default, so write the clinician's
+      // explicit choice before generating the recommendation.
       const numericPatientId = Number(draft.patient_id);
+      if (draft.status && draft.status !== patient?.status) {
+        const updated = await api.updatePatientStatus(
+          numericPatientId,
+          draft.status,
+          token,
+        );
+        setPatient(updated);
+      }
+
+      const result = await api.createRecommendation(currentStateId, token);
       setRecommendation(result);
       setPatientId(numericPatientId);
       setMode("new");
@@ -218,7 +230,7 @@ export default function WizardProvider({ children }) {
     } finally {
       setGenerating(false);
     }
-  }, [baselineSignature, draft, mode, navigate, patientId, pending, recommendation]);
+  }, [baselineSignature, draft, mode, navigate, patient, patientId, pending, recommendation]);
 
   const refreshPatient = useCallback(async () => {
     if (patientId === null) return;

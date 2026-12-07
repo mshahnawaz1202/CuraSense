@@ -1,32 +1,18 @@
-import { useState } from "react";
-import {
-  Bar,
-  BarChart,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { patientName } from "../format";
 import { PATIENT_STATUSES } from "../patientStatus";
 import { assessmentStatus } from "../recommendation";
 
-// Only the closed palette from index.css is used. Slate-blue is reserved for
-// secondary measurement series; teal and amber keep their safety meaning.
+// Only the closed palette from index.css is used. Teal and amber keep their
+// safety meaning; slate-blue and muted tone cover the neutral categories.
 const TEAL = "#0F7A6D";
 const AMBER = "#C98A2C";
 const SLATE = "#4C5B74";
 const MUTED = "#9AA6B8";
-const BORDER = "#1A2233";
-const CANVAS = "#F7F8FA";
 
 const ASSESSMENT_COLORS = {
-  neutral: MUTED,
   safe: TEAL,
   flag: AMBER,
+  neutral: MUTED,
 };
 
 const PATIENT_STATUS_COLORS = {
@@ -36,21 +22,16 @@ const PATIENT_STATUS_COLORS = {
   Discharged: MUTED,
 };
 
+// Every metric is shown at once, each with its own unit. They intentionally
+// share no axis: heart rate in bpm and creatinine in mg/dL are not comparable
+// magnitudes.
 const BEDSIDE_METRICS = [
-  { key: "lactate", label: "Lactate", unit: "mmol/L" },
   { key: "map_value", label: "MAP", unit: "mmHg" },
   { key: "heart_rate", label: "Heart Rate", unit: "bpm" },
+  { key: "lactate", label: "Lactate", unit: "mmol/L" },
   { key: "urine_output", label: "Urine Output", unit: "mL/hr" },
   { key: "creatinine", label: "Creatinine", unit: "mg/dL" },
 ];
-
-const tooltipStyle = {
-  background: CANVAS,
-  border: `1px solid ${BORDER}`,
-  borderRadius: 8,
-  fontSize: 12,
-  color: BORDER,
-};
 
 function assessmentCounts(rows) {
   const counts = { neutral: 0, safe: 0, flag: 0 };
@@ -72,27 +53,14 @@ function patientStatusCounts(rows) {
   return counts;
 }
 
-function metricSeries(rows, metricKey) {
-  return rows
-    .filter((item) => item.latest_state?.[metricKey] != null)
-    .map((item) => ({
-      name: patientName(item.patient),
-      value: Number(item.latest_state[metricKey]),
-    }))
-    .filter((item) => Number.isFinite(item.value))
-    .sort((a, b) => b.value - a.value);
+function formatMetric(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return number.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
-function DonutCard({
-  title,
-  subtitle,
-  total,
-  data,
-  legend,
-  emptyText,
-}) {
-  const visible = data.filter((entry) => entry.value > 0);
-
+function CountCard({ title, subtitle, entries, total, emptyText }) {
   return (
     <section className="card chart-card">
       <div className="card-head">
@@ -105,48 +73,20 @@ function DonutCard({
       {total === 0 ? (
         <p className="chart-note">{emptyText}</p>
       ) : (
-        <div className="donut-layout">
-          <div className="donut-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={visible}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={52}
-                  outerRadius={74}
-                  paddingAngle={2}
-                  stroke="none"
-                >
-                  {visible.map((entry) => (
-                    <Cell key={entry.key} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  formatter={(value) => [`${value} patients`, ""]}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="donut-total" aria-hidden="true">
-              <span>{total}</span>
-              <small>patients</small>
-            </div>
-          </div>
-
-          <ul className="status-legend">
-            {legend.map((entry) => (
-              <li className="status-legend-row" key={entry.key}>
+        <div className="kpi-grid">
+          {entries.map((entry) => (
+            <div className="kpi-card" key={entry.key}>
+              <span className="kpi-label">
                 <span
-                  className="status-dot"
+                  className="kpi-dot"
                   style={{ background: entry.color }}
                   aria-hidden="true"
                 />
                 <span>{entry.label}</span>
-                <span className="status-legend-count">{entry.count}</span>
-              </li>
-            ))}
-          </ul>
+              </span>
+              <span className="kpi-value">{entry.count}</span>
+            </div>
+          ))}
         </div>
       )}
     </section>
@@ -156,57 +96,53 @@ function DonutCard({
 export default function DashboardCharts({ rows }) {
   const patients = rows ?? [];
   const total = patients.length;
-  const [metricKey, setMetricKey] = useState(BEDSIDE_METRICS[0].key);
-  const metric =
-    BEDSIDE_METRICS.find((entry) => entry.key === metricKey) ??
-    BEDSIDE_METRICS[0];
 
   const assessments = assessmentCounts(patients);
   const statuses = patientStatusCounts(patients);
 
-  const assessmentData = [
-    { key: "safe", name: "Assessment completed", value: assessments.safe, color: ASSESSMENT_COLORS.safe },
-    { key: "flag", name: "Safety warning", value: assessments.flag, color: ASSESSMENT_COLORS.flag },
-    { key: "neutral", name: "Not assessed", value: assessments.neutral, color: ASSESSMENT_COLORS.neutral },
+  const assessmentEntries = [
+    {
+      key: "safe",
+      label: "Assessment completed",
+      count: assessments.safe,
+      color: ASSESSMENT_COLORS.safe,
+    },
+    {
+      key: "flag",
+      label: "Safety warning",
+      count: assessments.flag,
+      color: ASSESSMENT_COLORS.flag,
+    },
+    {
+      key: "neutral",
+      label: "Not assessed",
+      count: assessments.neutral,
+      color: ASSESSMENT_COLORS.neutral,
+    },
   ];
 
-  const statusData = PATIENT_STATUSES.map((status) => ({
+  const statusEntries = PATIENT_STATUSES.map((status) => ({
     key: status,
-    name: status,
-    value: statuses[status] ?? 0,
+    label: status,
+    count: statuses[status] ?? 0,
     color: PATIENT_STATUS_COLORS[status],
   }));
 
-  const metricData = metricSeries(patients, metric.key);
-  const chartHeight = Math.max(220, metricData.length * 34 + 24);
-
   return (
     <div className="dashboard-charts">
-      <DonutCard
+      <CountCard
         title="Assessment Status"
-        subtitle="Latest safety assessment per registered patient."
+        subtitle="Whether a recommendation has been generated for each patient. This does not reflect the patient's clinical condition."
+        entries={assessmentEntries}
         total={total}
-        data={assessmentData}
-        legend={assessmentData.map((entry) => ({
-          key: entry.key,
-          label: entry.name,
-          color: entry.color,
-          count: entry.value,
-        }))}
         emptyText="No patient records are available yet."
       />
 
-      <DonutCard
+      <CountCard
         title="Patient Status"
-        subtitle="Clinician-set status for every registered patient."
+        subtitle="The clinician's own clinical judgment for each patient, set and updated manually."
+        entries={statusEntries}
         total={total}
-        data={statusData}
-        legend={statusData.map((entry) => ({
-          key: entry.key,
-          label: entry.name,
-          color: entry.color,
-          count: entry.value,
-        }))}
         emptyText="No patient records are available yet."
       />
 
@@ -215,76 +151,56 @@ export default function DashboardCharts({ rows }) {
           <div>
             <h2 className="card-title">Latest Bedside Values by Patient</h2>
             <p className="card-subtitle">
-              Most recent recorded {metric.label}, {metric.unit}.
+              Most recent recorded values for every patient, shown together with
+              each column's own unit. Missing values appear as —.
             </p>
           </div>
-          <label className="chart-metric">
-            <span className="sr-only">Bedside metric</span>
-            <select
-              className="select chart-metric-select"
-              value={metricKey}
-              onChange={(event) => setMetricKey(event.target.value)}
-              aria-label="Bedside metric"
-            >
-              {BEDSIDE_METRICS.map((entry) => (
-                <option key={entry.key} value={entry.key}>
-                  {entry.label}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
 
-        {metricData.length === 0 ? (
+        {total === 0 ? (
           <p className="chart-note">
-            No {metric.label} values are recorded yet. They appear after clinical
+            No patient records are available yet. Values appear after clinical
             measurements are saved.
           </p>
         ) : (
-          <div className="chart-scroll">
-            <div
-              className="chart-wrap chart-wrap--dashboard"
-              style={{ height: chartHeight }}
-            >
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={metricData}
-                  layout="vertical"
-                  margin={{ top: 4, right: 20, bottom: 0, left: 4 }}
-                >
-                  <XAxis
-                    type="number"
-                    allowDecimals
-                    tick={{ fill: SLATE, fontSize: 11 }}
-                    axisLine={{ stroke: BORDER, strokeOpacity: 0.25 }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={150}
-                    interval={0}
-                    tick={{ fill: SLATE, fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(value) => [
-                      `${value} ${metric.unit}`,
-                      metric.label,
-                    ]}
-                    cursor={{ fill: "rgba(76, 91, 116, 0.08)" }}
-                  />
-                  <Bar
-                    dataKey="value"
-                    fill={SLATE}
-                    radius={[0, 4, 4, 0]}
-                    barSize={14}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="bedside-table-scroll" tabIndex={0}>
+            <table className="bedside-table">
+              <caption className="sr-only">
+                Latest bedside values for every patient
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Patient</th>
+                  {BEDSIDE_METRICS.map((metric) => (
+                    <th scope="col" key={metric.key}>
+                      {metric.label}
+                      <span className="bedside-unit">{metric.unit}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {patients.map((item) => {
+                  const name = patientName(item.patient);
+                  return (
+                    <tr key={item.patient.patient_id}>
+                      <th
+                        scope="row"
+                        className="bedside-patient"
+                        title={name}
+                      >
+                        {name}
+                      </th>
+                      {BEDSIDE_METRICS.map((metric) => (
+                        <td key={metric.key}>
+                          {formatMetric(item.latest_state?.[metric.key])}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

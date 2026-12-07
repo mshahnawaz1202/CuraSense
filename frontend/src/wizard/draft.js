@@ -5,6 +5,8 @@
 // draft keeps every value as a string for controlled inputs; conversion happens
 // once, in toStatePayload().
 
+import { PATIENT_STATUSES } from "../patientStatus";
+
 export const PATIENT_FIELDS = [
   {
     name: "full_name",
@@ -16,6 +18,14 @@ export const PATIENT_FIELDS = [
     icon: "user",
     lettersOnly: true,
     tip: "Enter the patient's full name exactly as it appears on the medical record.",
+  },
+  {
+    name: "status",
+    label: "Patient status",
+    type: "select",
+    options: PATIENT_STATUSES,
+    icon: "activity",
+    tip: "Your own clinical judgment for this patient. CuraSense never assigns a patient status automatically.",
   },
   {
     name: "bed_number",
@@ -166,7 +176,7 @@ export const FORM_GROUPS = [
     title: "Patient Details",
     description: "Who you are recording, and their baseline measurements.",
     icon: "user",
-    fields: ["full_name", "patient_id", "age", "sex", "weight_kg"],
+    fields: ["full_name", "status", "patient_id", "age", "sex", "weight_kg"],
   },
   {
     key: "admission",
@@ -351,6 +361,7 @@ export function prefillDraft(source) {
 
   const values = {
     full_name: patient.full_name,
+    status: patient.status,
     bed_number: patient.bed_number,
     // The database stores the MRN as a number, so a leading zero would be lost.
     // Restore the six-digit form so editing an existing patient keeps passing
