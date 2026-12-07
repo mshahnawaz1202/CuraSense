@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ClipboardList,
@@ -16,7 +16,6 @@ import { clearSession, loadSession } from "../auth";
 import DashboardCharts from "../components/DashboardCharts";
 import Pagination, { PAGE_SIZE } from "../components/Pagination";
 import PatientTable from "../components/PatientTable";
-import TotalPatientsModal from "../components/TotalPatientsModal";
 import { displayName, patientName } from "../format";
 import { PATIENT_STATUSES } from "../patientStatus";
 import { assessmentStatus } from "../recommendation";
@@ -105,7 +104,7 @@ export default function PatientDashboard() {
   const [openingId, setOpeningId] = useState(null);
   const [statusUpdatingId, setStatusUpdatingId] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [patientsModalOpen, setPatientsModalOpen] = useState(false);
+  const tableRef = useRef(null);
 
   // Table filters / search / sort
   const [searchQuery, setSearchQuery] = useState("");
@@ -288,15 +287,19 @@ export default function PatientDashboard() {
     setPage(1);
   }
 
-  // Open the full patient list in a modal with its own pagination.
+  // Jump to the full patient list below instead of opening a duplicate modal.
   function openAllPatients() {
     clearFilters();
-    setPatientsModalOpen(true);
-  }
-
-  function openPatientFromModal(item) {
-    setPatientsModalOpen(false);
-    openPatient(item);
+    const table =
+      tableRef.current ?? document.getElementById("patients-table");
+    if (!table) return;
+    const reduceMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    table.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
   }
 
   return (
@@ -478,7 +481,7 @@ export default function PatientDashboard() {
       )}
 
       {!loading && !error && rows.length > 0 && (
-        <div className="card table-card">
+        <div className="card table-card" id="patients-table" ref={tableRef}>
           <div className="table-controls">
             <div className="filter-group">
               <Search size={14} aria-hidden="true" />
@@ -552,15 +555,6 @@ export default function PatientDashboard() {
             onPageChange={setPage}
           />
         </div>
-      )}
-
-      {patientsModalOpen && (
-        <TotalPatientsModal
-          open
-          rows={rows}
-          onClose={() => setPatientsModalOpen(false)}
-          onOpenPatient={openPatientFromModal}
-        />
       )}
     </div>
   );
