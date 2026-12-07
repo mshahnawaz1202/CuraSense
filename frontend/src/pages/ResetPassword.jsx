@@ -173,9 +173,9 @@ export default function ResetPassword() {
             starts hidden, and the strength meter updates as you type.
           </p>
         </div>
-        <Link className="btn btn-secondary" to="/profile">
+        <Link className="btn btn-secondary" to="/dashboard">
           <ArrowLeft size={15} aria-hidden="true" />
-          Back to Profile
+          Back to Dashboard
         </Link>
       </header>
 

@@ -132,6 +132,33 @@ def main() -> int:
     )
     check("A can create a recommendation", status == 200, f"status={status}")
 
+    status, detail = call(api, f"/patients/{patient_id}", token=token_a)
+    check(
+        "Generating a recommendation does not change patient status",
+        status == 200 and detail["patient"]["status"] == "Stable",
+        f"status={status} patient_status={detail.get('patient', {}).get('status') if status == 200 else '?'}",
+    )
+
+    status, updated = call(
+        api,
+        f"/patients/{patient_id}/status",
+        "PATCH",
+        {"status": "Monitoring"},
+        token=token_a,
+    )
+    check(
+        "A can change its patient status",
+        status == 200 and updated["status"] == "Monitoring",
+        f"status={status} patient_status={updated.get('status') if status == 200 else '?'}",
+    )
+
+    status, detail = call(api, f"/patients/{patient_id}", token=token_a)
+    check(
+        "Patient status change persists",
+        status == 200 and detail["patient"]["status"] == "Monitoring",
+        f"status={status} patient_status={detail.get('patient', {}).get('status') if status == 200 else '?'}",
+    )
+
     status, listing = call(api, "/patients", token=token_a)
     check(
         "A sees exactly its own patient",

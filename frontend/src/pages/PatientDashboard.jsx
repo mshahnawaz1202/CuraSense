@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ClipboardList,
@@ -14,7 +14,9 @@ import {
 import * as api from "../api";
 import { clearSession, loadSession } from "../auth";
 import DashboardCharts from "../components/DashboardCharts";
+import Pagination, { PAGE_SIZE } from "../components/Pagination";
 import PatientTable from "../components/PatientTable";
+import TotalPatientsModal from "../components/TotalPatientsModal";
 import { displayName, patientName } from "../format";
 import { PATIENT_STATUSES } from "../patientStatus";
 import { assessmentStatus } from "../recommendation";
@@ -103,28 +105,22 @@ export default function PatientDashboard() {
   const [openingId, setOpeningId] = useState(null);
   const [statusUpdatingId, setStatusUpdatingId] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [scrollToTable, setScrollToTable] = useState(0);
-  const tableCardRef = useRef(null);
+  const [patientsModalOpen, setPatientsModalOpen] = useState(false);
 
   // Table filters / search / sort
   const [searchQuery, setSearchQuery] = useState("");
   const [bedFilter, setBedFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sort, setSort] = useState({ key: "name", dir: "asc" });
+  const [page, setPage] = useState(1);
 
   // Reaching the dashboard from any mid-workflow step clears the visit.
   useEffect(() => {
     resetWorkflow();
   }, [resetWorkflow]);
 
-  // Runs after the commit so a table that only appears once filters are
-  // cleared is already mounted when the scroll starts.
-  useEffect(() => {
-    if (!scrollToTable) return;
-    tableCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [scrollToTable]);
-
   function toggleSort(key) {
+    setPage(1);
     setSort((previous) =>
       previous.key === key
         ? { key, dir: previous.dir === "asc" ? "desc" : "asc" }
@@ -250,6 +246,17 @@ export default function PatientDashboard() {
     return [...filtered].sort((a, b) => compareRows(a, b, sort));
   }, [patients, searchQuery, bedFilter, statusFilter, sort]);
 
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pagedRows = useMemo(
+    () =>
+      rows.slice(
+        (currentPage - 1) * PAGE_SIZE,
+        currentPage * PAGE_SIZE,
+      ),
+    [rows, currentPage],
+  );
+
   const totalPatients = stats?.patients ?? patients?.length ?? 0;
   const totalRecommendations = stats?.recommendations ?? 0;
   const safetyAlerts = (patients ?? []).filter(
@@ -278,12 +285,18 @@ export default function PatientDashboard() {
     setSearchQuery("");
     setBedFilter("all");
     setStatusFilter("all");
+    setPage(1);
   }
 
-  // Jump to the patient table with every patient visible.
+  // Open the full patient list in a modal with its own pagination.
   function openAllPatients() {
     clearFilters();
-    setScrollToTable((count) => count + 1);
+    setPatientsModalOpen(true);
+  }
+
+  function openPatientFromModal(item) {
+    setPatientsModalOpen(false);
+    openPatient(item);
   }
 
   return (
@@ -465,7 +478,7 @@ export default function PatientDashboard() {
       )}
 
       {!loading && !error && rows.length > 0 && (
-        <div className="card table-card" ref={tableCardRef}>
+        <div className="card table-card">
           <div className="table-controls">
             <div className="filter-group">
               <Search size={14} aria-hidden="true" />
@@ -474,10 +487,11 @@ export default function PatientDashboard() {
                 type="text"
                 placeholder="Search by name or MRN…"
                 value={searchQuery}
-                onChange={(e) =>
+                onChange={(e) => {
                   // Name or MRN only: letters, digits and spaces.
-                  setSearchQuery(e.target.value.replace(/[^A-Za-z0-9 ]/g, ""))
-                }
+                  setSearchQuery(e.target.value.replace(/[^A-Za-z0-9 ]/g, ""));
+                  setPage(1);
+                }}
                 autoComplete="off"
               />
             </div>
@@ -486,7 +500,10 @@ export default function PatientDashboard() {
               <select
                 className="select"
                 value={bedFilter}
-                onChange={(e) => setBedFilter(e.target.value)}
+                onChange={(e) => {
+                  setBedFilter(e.target.value);
+                  setPage(1);
+                }}
                 aria-label="Filter by bed"
               >
                 <option value="all">All beds</option>
@@ -502,7 +519,10 @@ export default function PatientDashboard() {
               <select
                 className="select"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
                 aria-label="Filter by patient status"
               >
                 <option value="all">All statuses</option>
@@ -516,7 +536,7 @@ export default function PatientDashboard() {
           </div>
 
           <PatientTable
-            rows={rows}
+            rows={pagedRows}
             sort={sort}
             onSort={toggleSort}
             onOpen={openPatient}
@@ -524,9 +544,24 @@ export default function PatientDashboard() {
             openingId={openingId}
             statusUpdatingId={statusUpdatingId}
           />
+
+          <Pagination
+            page={currentPage}
+            pageCount={pageCount}
+            total={rows.length}
+            onPageChange={setPage}
+          />
         </div>
       )}
 
+      {patientsModalOpen && (
+        <TotalPatientsModal
+          open
+          rows={rows}
+          onClose={() => setPatientsModalOpen(false)}
+          onOpenPatient={openPatientFromModal}
+        />
+      )}
     </div>
   );
 }

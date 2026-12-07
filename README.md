@@ -42,6 +42,14 @@ can populate one account explicitly via `--email`.
 The first API request after a period of inactivity can take a couple of seconds
 (Vercel cold start); subsequent requests are fast.
 
+### Session and logout
+
+The JWT is stored in `localStorage` so an explicit logout in one tab clears the
+token and immediately signs out every other open tab through the browser
+`storage` event. Logout is client-side only: tokens are stateless and are not
+revoked on the server. Server-side token revocation/denylisting is noted as a
+future improvement, not part of this build.
+
 **Migration decision (Option B).** The rows that existed before ownership was
 introduced were disposable demo/test data, so they were deleted before
 `patient.clinician_id` became `NOT NULL` (see `backend/db/migrations/008_patient_owner.sql`).

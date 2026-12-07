@@ -1,7 +1,7 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { clearSession, isSessionValid, loadSession } from "../auth";
 
-// Renders its children only when sessionStorage holds an unexpired JWT.
+// Renders its children only when localStorage holds an unexpired JWT.
 // Otherwise the clinician is sent to /login, remembering where they were going.
 export default function ProtectedRoute({ children }) {
   const location = useLocation();

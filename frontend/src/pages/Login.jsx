@@ -83,7 +83,7 @@ export default function Login() {
       <section className="auth-card">
         <Logo variant="auth" />
 
-        <h1 className="auth-title">Welcome Back</h1>
+        <h1 className="auth-title">Welcome</h1>
         <p className="auth-subtitle">
           Good to see you again. Sign in to pick up right where you left off.
         </p>

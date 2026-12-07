@@ -1,26 +1,26 @@
-// Session storage for the clinician JWT. sessionStorage (not localStorage) so
-// closing the tab ends the session, matching the Logout_spec in Login_singup.txt.
+// Session storage for the clinician JWT. localStorage lets a logout in one tab
+// reach the other open tabs through the window "storage" event (see App.jsx).
 const TOKEN_KEY = "curasense.session.token";
 const CLINICIAN_KEY = "curasense.session.clinician";
 
 export function saveSession(token, clinician) {
-  sessionStorage.setItem(TOKEN_KEY, token);
-  sessionStorage.setItem(CLINICIAN_KEY, JSON.stringify(clinician ?? null));
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(CLINICIAN_KEY, JSON.stringify(clinician ?? null));
 }
 
 export function loadSession() {
-  const token = sessionStorage.getItem(TOKEN_KEY);
+  const token = localStorage.getItem(TOKEN_KEY);
   if (!token) return null;
   return { token, clinician: readClinician() };
 }
 
 export function updateClinician(clinician) {
-  sessionStorage.setItem(CLINICIAN_KEY, JSON.stringify(clinician ?? null));
+  localStorage.setItem(CLINICIAN_KEY, JSON.stringify(clinician ?? null));
 }
 
 function readClinician() {
   try {
-    const stored = sessionStorage.getItem(CLINICIAN_KEY);
+    const stored = localStorage.getItem(CLINICIAN_KEY);
     return stored ? JSON.parse(stored) : null;
   } catch {
     return null;
@@ -28,8 +28,13 @@ function readClinician() {
 }
 
 export function clearSession() {
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(CLINICIAN_KEY);
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(CLINICIAN_KEY);
+}
+
+// True for the keys this module owns, plus a full localStorage.clear() (null).
+export function isSessionStorageKey(key) {
+  return key === TOKEN_KEY || key === CLINICIAN_KEY || key === null;
 }
 
 export function isSessionValid(session) {

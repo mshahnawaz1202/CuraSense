@@ -1,5 +1,14 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import "./App.css";
+import { clearSession, isSessionStorageKey, loadSession } from "./auth";
 import AppShell from "./components/AppShell";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -16,9 +25,36 @@ import RecommendationStep from "./pages/wizard/RecommendationStep";
 import SimulationStep from "./pages/wizard/SimulationStep";
 import WizardProvider from "./wizard/WizardProvider";
 
+const PUBLIC_PATHS = new Set(["/login", "/signup", "/forgot-password"]);
+
+// Logging out in one tab removes the token from localStorage. The browser only
+// sends "storage" to the other tabs, so this listener clears their session and
+// sends them to the login screen without waiting for a reload.
+function SessionSync() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    function handleStorage(event) {
+      if (!isSessionStorageKey(event.key)) return;
+      if (loadSession()?.token) return;
+      clearSession();
+      if (!PUBLIC_PATHS.has(location.pathname)) {
+        navigate("/login", { replace: true, state: { expired: true } });
+      }
+    }
+
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [location.pathname, navigate]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <SessionSync />
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />

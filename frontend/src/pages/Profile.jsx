@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
+  ArrowLeft,
   CalendarDays,
   KeyRound,
   Loader2,
@@ -175,6 +176,10 @@ export default function Profile() {
             Your account details and security settings.
           </p>
         </div>
+        <Link className="btn btn-secondary" to="/dashboard">
+          <ArrowLeft size={15} aria-hidden="true" />
+          Back to Dashboard
+        </Link>
       </header>
 
       <div className="profile-grid">
