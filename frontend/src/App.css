@@ -2495,7 +2495,7 @@
 /* ------------------------------------------------------------ dashboard charts */
 .dashboard-charts {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -2506,7 +2506,7 @@
 
 .donut-layout {
   display: grid;
-  grid-template-columns: minmax(150px, 190px) minmax(0, 1fr);
+  grid-template-columns: minmax(130px, 170px) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   min-height: 180px;
@@ -2557,8 +2557,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   font-size: 12px;
   color: var(--slate-blue);
+}
+
+.status-legend-row > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .status-dot {
@@ -2569,6 +2575,7 @@
 }
 
 .status-legend-count {
+  flex: 0 0 auto;
   margin-left: auto;
   font-size: 12.5px;
   font-weight: 600;
