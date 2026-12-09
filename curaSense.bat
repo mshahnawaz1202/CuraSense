@@ -85,7 +85,7 @@ call :migrate
 call :launch || exit /b 1
 
 echo.
-echo Done. Backend and frontend windows are starting.
+echo Done. The app is running in the two server windows.
 exit /b 0
 
 rem ============================================================
@@ -381,7 +381,7 @@ if "!PORT_OPEN!"=="1" (
 
 echo.
 echo Waiting for the backend to answer ...
-call :wait_url "http://localhost:8000/health" 60
+call :wait_url "http://127.0.0.1:8000/health" 60 "%BACKEND_PY%"
 if errorlevel 1 (
     echo.
     echo [ERROR] Backend did not answer on http://localhost:8000/health
@@ -394,7 +394,7 @@ if errorlevel 1 (
 echo [OK] Backend is running.
 
 echo Waiting for the frontend to answer ...
-call :wait_url "http://localhost:5173" 60
+call :wait_url "http://localhost:5173" 60 "%BACKEND_PY%"
 if errorlevel 1 (
     echo [WARN] Frontend is still starting.
     echo        Open the "CuraSense Frontend" window and read the error there.
@@ -416,10 +416,20 @@ rem ============================================================
 rem  Launch helpers
 rem ============================================================
 :port_open
-set "PORT_OPEN="
-for /f "delims=" %%R in ('powershell -NoProfile -Command "try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', %~1); $c.Close(); '1' } catch { '0' }"') do set "PORT_OPEN=%%R"
+powershell -NoProfile -Command "if (Get-NetTCPConnection -LocalPort %~1 -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }" >nul 2>&1
+if errorlevel 1 (
+    set "PORT_OPEN=0"
+) else (
+    set "PORT_OPEN=1"
+)
 exit /b 0
 
 :wait_url
-powershell -NoProfile -Command "1..%~2 | ForEach-Object { try { $null = Invoke-WebRequest -Uri '%~1' -TimeoutSec 2 -UseBasicParsing; exit 0 } catch { Start-Sleep -Seconds 1 } }; exit 1"
-exit /b %ERRORLEVEL%
+rem  %~1 = URL, %~2 = attempts, %~3 = python executable.
+rem  Python is used because Windows PowerShell 5.1 can hang on localhost HTTP.
+for /l %%I in (1,1,%~2) do (
+    "%~3" -c "import sys, urllib.request; o = urllib.request.build_opener(urllib.request.ProxyHandler({})); sys.exit(0 if o.open('%~1', timeout=2).status < 500 else 1)" >nul 2>&1
+    if not errorlevel 1 exit /b 0
+    ping -n 2 127.0.0.1 >nul
+)
+exit /b 1
