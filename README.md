@@ -391,37 +391,41 @@ new account starts with an empty dashboard.
 
 ### One-click local launcher: `curaSense.bat`
 
-`curaSense.bat` at the repository root wraps the steps above in a menu. Run it
-by double-clicking, or from a terminal:
+`curaSense.bat` at the repository root checks the whole environment, installs
+anything missing, configures the project, applies migrations, and starts both
+servers. It has no menu — run it and wait:
 
 ```powershell
 .\curaSense.bat
 ```
 
-```text
-[1]  First-time setup (venv + dependencies + .env)
-[2]  Apply database migrations
-[3]  Verify database schema
-[4]  Start backend API        http://localhost:8000
-[5]  Start frontend           http://localhost:5173
-[6]  Start backend + frontend
-[7]  Run API verification checks
-[8]  Show status / health
-[0]  Exit
-```
+What it does, in order:
 
-- **1** creates `backend\venv` if missing, installs `backend\requirements.txt`,
-  runs `npm install` in `frontend`, and writes `backend\.env` only when it does
-  not already exist. It prompts for `DATABASE_URL` and generates a random
-  `JWT_SECRET`; all other variables are left for you to add.
-- **2** / **3** run `backend\db\migrate.py` and `backend\db\verify_schema.py`.
-- **4** / **5** / **6** start Uvicorn and/or Vite in separate windows.
-- **7** runs `backend\checks\verify_api.py`, `verify_auth.py`, and
-  `verify_data_isolation.py` against a backend already running on port 8000.
-- **8** checks `/health` and whether ports 8000/5173 are listening.
+1. **Checks** Python 3.10+, Node.js, PostgreSQL, `backend\.env`, `backend\venv`,
+   and `frontend\node_modules`, and prints an `[OK]` / `[MISS]` report.
+2. **Installs missing tools** — Python 3.12 and Node.js LTS through `winget`,
+   PostgreSQL 18 through Chocolatey when available (otherwise the official
+   EnterpriseDB installer). Installing needs administrator rights, so Windows
+   shows one UAC prompt; approve it and the script continues.
+3. **Starts PostgreSQL** if the Windows service exists but is stopped.
+4. **Creates `backend\venv`** and installs `backend\requirements.txt` when needed.
+5. **Runs `npm install`** in `frontend` when `node_modules` is missing.
+6. **Creates `backend\.env`** only if it does not already exist, with
+   `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/curasense_db`
+   and a randomly generated `JWT_SECRET`.
+7. **Applies migrations** with `backend\db\migrate.py`.
+8. **Starts the backend on `http://localhost:8000` and the frontend on
+   `http://localhost:5173`**, then opens the app in the browser.
 
-The launcher never seeds accounts or patients, and it does not overwrite an
-existing `backend\.env`.
+Notes:
+
+- If PostgreSQL was installed by the script, its `postgres` password is
+  `postgres`. If you use a different password, edit `DATABASE_URL` in
+  `backend\.env` before launching again.
+- The script never overwrites an existing `backend\.env`, and it never seeds
+  demo accounts or patients. Sign up with your own credentials.
+- To inspect the environment without changing anything, run
+  `curaSense.bat check`.
 
 ## Deployment (free tier, no credit card)
 

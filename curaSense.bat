@@ -1,302 +1,361 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title CuraSense - Local Development
+chcp 65001 >nul
+title CuraSense - Automatic Local Setup
 cd /d "%~dp0"
 set "ROOT=%CD%"
-set "BACKEND_PY=%ROOT%\backend\venv\Scripts\python.exe"
+set "PYTHONIOENCODING=utf-8"
+set "PYTHONUTF8=1"
+set "BACKEND_DIR=%ROOT%\backend"
+set "BACKEND_PY=%BACKEND_DIR%\venv\Scripts\python.exe"
 set "FRONTEND_DIR=%ROOT%\frontend"
+set "PG_PORT=5432"
 
-:menu
-cls
+rem ------------------------------------------------------------
+rem  Internal: elevated helper, used to install missing tools.
+rem ------------------------------------------------------------
+if /i "%~1"=="ensure-deps" (
+    call :detect_tools
+    call :install_missing_tools
+    exit /b 0
+)
+
+rem ------------------------------------------------------------
+rem  Internal: check-only mode, no changes made.
+rem ------------------------------------------------------------
+if /i "%~1"=="check" (
+    call :detect_tools
+    call :report_checks
+    exit /b 0
+)
+
 echo ============================================================
-echo    CuraSense - Local Development Console
-echo ============================================================
+echo    CuraSense - Automatic Local Setup
 echo    Repo: %ROOT%
-echo    Use your own clinician account - no demo data is seeded.
+echo ============================================================
 echo.
-echo    [1]  First-time setup (venv + dependencies + .env)
-echo    [2]  Apply database migrations
-echo    [3]  Verify database schema
-echo    [4]  Start backend API        http://localhost:8000
-echo    [5]  Start frontend            http://localhost:5173
-echo    [6]  Start backend + frontend
-echo    [7]  Run API verification checks
-echo    [8]  Show status / health
-echo    [0]  Exit
+
+call :detect_tools
+call :report_checks
+
+set "NEED_INSTALL="
+if not defined PY_EXE set "NEED_INSTALL=1"
+if not defined NODE_EXE set "NEED_INSTALL=1"
+if not defined PG_BIN if not defined PG_SERVICE set "NEED_INSTALL=1"
+
+if defined NEED_INSTALL (
+    echo.
+    echo The following are missing and will be installed:
+    if not defined PY_EXE echo    - Python 3.12
+    if not defined NODE_EXE echo    - Node.js LTS
+    if not defined PG_BIN if not defined PG_SERVICE echo    - PostgreSQL 18
+    echo.
+    call :ensure_dependencies
+    call :refresh_path
+    call :detect_tools
+)
+
+if not defined PY_EXE (
+    echo.
+    echo [ERROR] Python is still not available. Install Python 3.10+ from
+    echo         https://www.python.org/downloads/ and run this file again.
+    exit /b 1
+)
+if not defined NODE_EXE (
+    echo.
+    echo [ERROR] Node.js is still not available. Install Node.js LTS from
+    echo         https://nodejs.org/ and run this file again.
+    exit /b 1
+)
+if not defined PG_BIN if not defined PG_SERVICE (
+    echo.
+    echo [ERROR] PostgreSQL is still not available. Install PostgreSQL 18 from
+    echo         https://www.postgresql.org/download/windows/ and run again.
+    exit /b 1
+)
+
+call :ensure_postgres_running
+call :setup_backend
+call :setup_frontend
+call :setup_env
+call :migrate
+call :launch
+
 echo.
-set "CHOICE="
-set /p "CHOICE=Select an option: "
-if not defined CHOICE goto menu
-set "CHOICE=%CHOICE: =%"
-if "%CHOICE%"=="1"  goto setup
-if "%CHOICE%"=="2"  goto migrate
-if "%CHOICE%"=="3"  goto verify_schema
-if "%CHOICE%"=="4"  goto start_backend_only
-if "%CHOICE%"=="5"  goto start_frontend_only
-if "%CHOICE%"=="6"  goto start_both
-if "%CHOICE%"=="7"  goto checks
-if "%CHOICE%"=="8"  goto status
-if "%CHOICE%"=="0"  goto finish
-echo Invalid option: %CHOICE%
-timeout /t 1 >nul
-goto menu
+echo Done. Backend and frontend windows are starting.
+exit /b 0
 
 rem ============================================================
-rem  Setup
+rem  Tool detection
 rem ============================================================
-:setup
-cls
-echo [Setup] CuraSense local development
-echo.
-call :check_prereqs || goto menu
+:detect_tools
+set "PY_EXE="
+set "NODE_EXE="
+set "PG_BIN="
+set "PG_SERVICE="
+call :detect_python
+call :detect_node
+call :detect_postgres
+exit /b 0
 
-echo [1/4] Backend virtual environment
-if exist "%BACKEND_PY%" (
-    echo       Already exists: backend\venv
-) else (
-    echo       Creating backend\venv ...
-    set "PY_CMD=py"
-    where py >nul 2>&1
-    if errorlevel 1 set "PY_CMD=python"
-    call !PY_CMD! -m venv "%ROOT%\backend\venv"
-    if errorlevel 1 (
-        echo [ERROR] Could not create the backend virtual environment.
-        pause
-        goto menu
+:detect_python
+for /f "delims=" %%P in ('where python 2^>nul') do (
+    if not defined PY_EXE set "PY_EXE=%%P"
+)
+if defined PY_EXE (
+    "%PY_EXE%" -c "import sys; raise SystemExit(0 if sys.version_info >= (3,10) else 1)" >nul 2>&1
+    if errorlevel 1 set "PY_EXE="
+)
+if not defined PY_EXE (
+    for /d %%D in ("%LocalAppData%\Programs\Python\Python3*") do (
+        if not defined PY_EXE if exist "%%D\python.exe" set "PY_EXE=%%D\python.exe"
     )
 )
-
-echo [2/4] Backend dependencies
-"%BACKEND_PY%" -m pip install --upgrade pip
-if errorlevel 1 (
-    echo [ERROR] Could not upgrade pip.
-    pause
-    goto menu
+if not defined PY_EXE (
+    for /d %%D in ("C:\Python3*") do (
+        if not defined PY_EXE if exist "%%D\python.exe" set "PY_EXE=%%D\python.exe"
+    )
 )
-"%BACKEND_PY%" -m pip install -r "%ROOT%\backend\requirements.txt"
-if errorlevel 1 (
-    echo [ERROR] Could not install backend requirements.
-    pause
-    goto menu
-)
+exit /b 0
 
-echo [3/4] Frontend dependencies
-pushd "%FRONTEND_DIR%"
-call npm install
-if errorlevel 1 (
-    echo [ERROR] npm install failed.
-    popd
-    pause
-    goto menu
+:detect_node
+for /f "delims=" %%N in ('where node 2^>nul') do (
+    if not defined NODE_EXE set "NODE_EXE=%%N"
 )
-popd
+if not defined NODE_EXE if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"
+if not defined NODE_EXE if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles(x86)%\nodejs\node.exe"
+exit /b 0
 
-echo [4/4] Backend environment file
-if exist "%ROOT%\backend\.env" (
-    echo       backend\.env already exists - leaving it unchanged.
+:detect_postgres
+for /f "delims=" %%P in ('where psql 2^>nul') do (
+    if not defined PG_BIN set "PG_BIN=%%~dpP"
+)
+if not defined PG_BIN (
+    for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "Get-ChildItem -LiteralPath '%ProgramFiles%\PostgreSQL' -Directory -ErrorAction SilentlyContinue | Sort-Object { [int]($_.Name -replace '[^0-9]','') } -Descending | Select-Object -First 1 -ExpandProperty Name"`) do (
+        if exist "%ProgramFiles%\PostgreSQL\%%D\bin\psql.exe" set "PG_BIN=%ProgramFiles%\PostgreSQL\%%D\bin\"
+    )
+)
+for /f "delims=" %%S in ('powershell -NoProfile -Command "Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Name"') do (
+    set "PG_SERVICE=%%S"
+)
+exit /b 0
+
+:report_checks
+echo Checks:
+if defined PY_EXE (
+    for /f "usebackq delims=" %%V in (`"%PY_EXE%" --version 2^>^&1`) do echo    [OK]   %%V
 ) else (
-    call :create_env
+    echo    [MISS] Python 3.10+
 )
-
+if defined NODE_EXE (
+    for /f "usebackq delims=" %%V in (`"%NODE_EXE%" --version 2^>^&1`) do echo    [OK]   Node %%V
+) else (
+    echo    [MISS] Node.js
+)
+if defined PG_BIN (
+    echo    [OK]   PostgreSQL client: %PG_BIN%
+) else (
+    if defined PG_SERVICE (
+        echo    [OK]   PostgreSQL service: %PG_SERVICE%
+    ) else (
+        echo    [MISS] PostgreSQL
+    )
+)
+if exist "%ROOT%\backend\.env" (
+    echo    [OK]   backend\.env
+) else (
+    echo    [INFO] backend\.env will be created
+)
+if exist "%BACKEND_PY%" (
+    echo    [OK]   backend\venv
+) else (
+    echo    [INFO] backend\venv will be created
+)
+if exist "%FRONTEND_DIR%\node_modules" (
+    echo    [OK]   frontend\node_modules
+) else (
+    echo    [INFO] frontend dependencies will be installed
+)
 echo.
-echo Setup complete.
-echo.
-echo   Next steps:
-echo     1. Edit backend\.env if your database URL is different.
-echo     2. Choose option 2 to create/update the database schema.
-echo     3. Choose option 6 to start the backend and frontend.
-echo     4. Sign up in the app with your own credentials.
-echo.
-pause
-goto menu
+exit /b 0
 
 rem ============================================================
-rem  Database
+rem  Installation (elevated when required)
 rem ============================================================
-:migrate
-cls
-call :require_backend || goto menu
-echo [Database] Applying migrations...
-echo.
-"%BACKEND_PY%" "%ROOT%\backend\db\migrate.py"
+:ensure_dependencies
+net session >nul 2>&1
 if errorlevel 1 (
-    echo.
-    echo [ERROR] Migration failed. Check that PostgreSQL is running and
-    echo         that DATABASE_URL in backend\.env is correct.
+    echo Administrator rights are required to install missing tools.
+    echo A Windows UAC prompt will appear. Approve it to continue.
+    start "" /wait powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -ArgumentList 'ensure-deps' -Verb RunAs -Wait"
+    exit /b 0
 )
-echo.
-pause
-goto menu
+call :install_missing_tools
+exit /b 0
 
-:verify_schema
-cls
-call :require_backend || goto menu
-echo [Database] Verifying schema...
-echo.
-"%BACKEND_PY%" "%ROOT%\backend\db\verify_schema.py"
+:install_missing_tools
+call :install_python
+call :install_node
+call :install_postgresql
+call :refresh_path
+exit /b 0
+
+:install_python
+if defined PY_EXE exit /b 0
+echo Installing Python 3.12 ...
+where winget >nul 2>&1
 if errorlevel 1 (
-    echo.
-    echo [ERROR] Schema verification found problems.
+    echo [ERROR] winget is not available; install Python manually.
+    exit /b 0
 )
-echo.
-pause
-goto menu
+winget install --id Python.Python.3.12 -e --silent --accept-package-agreements --accept-source-agreements
+call :refresh_path
+call :detect_python
+exit /b 0
 
-rem ============================================================
-rem  Run
-rem ============================================================
-:start_backend_only
-call :require_backend || goto menu
-cls
-echo Starting backend API in a new window...
-start "CuraSense API" /D "%ROOT%\backend" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000"
-timeout /t 2 >nul
-echo.
-echo   API:      http://localhost:8000
-echo   Health:   http://localhost:8000/health
-echo   API docs: http://localhost:8000/docs
-echo.
-pause
-goto menu
-
-:start_frontend_only
-if not exist "%FRONTEND_DIR%\node_modules" (
-    echo [ERROR] frontend\node_modules not found.
-    echo         Run option 1 first to install frontend dependencies.
-    pause
-    goto menu
-)
-cls
-echo Starting frontend in a new window...
-start "CuraSense Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
-timeout /t 2 >nul
-echo.
-echo   Frontend: http://localhost:5173
-echo.
-pause
-goto menu
-
-:start_both
-call :require_backend || goto menu
-if not exist "%FRONTEND_DIR%\node_modules" (
-    echo [ERROR] frontend\node_modules not found.
-    echo         Run option 1 first to install frontend dependencies.
-    pause
-    goto menu
-)
-cls
-echo Starting backend and frontend in separate windows...
-start "CuraSense API" /D "%ROOT%\backend" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000"
-timeout /t 2 >nul
-start "CuraSense Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
-timeout /t 2 >nul
-echo.
-echo   API:      http://localhost:8000
-echo   Health:   http://localhost:8000/health
-echo   API docs: http://localhost:8000/docs
-echo   Frontend: http://localhost:5173
-echo.
-echo Close the two new windows to stop the servers.
-pause
-goto menu
-
-rem ============================================================
-rem  Checks
-rem ============================================================
-:checks
-cls
-call :require_backend || goto menu
-call :load_env
-echo [Checks] The backend API must already be running on port 8000.
-echo.
-echo --- verify_api.py -------------------------------------------
-"%BACKEND_PY%" "%ROOT%\backend\checks\verify_api.py"
-echo.
-echo --- verify_auth.py ------------------------------------------
-"%BACKEND_PY%" "%ROOT%\backend\checks\verify_auth.py"
-echo.
-echo --- verify_data_isolation.py --------------------------------
-"%BACKEND_PY%" "%ROOT%\backend\checks\verify_data_isolation.py" --api http://localhost:8000
-echo.
-pause
-goto menu
-
-rem ============================================================
-rem  Status
-rem ============================================================
-:status
-cls
-echo [Status] CuraSense local development
-echo.
-powershell -NoProfile -Command "try { $r = Invoke-RestMethod -Uri 'http://localhost:8000/health' -TimeoutSec 5; 'API health: ' + ($r | ConvertTo-Json -Compress) } catch { 'API health: not responding on http://localhost:8000' }"
-echo.
-echo   Frontend expected: http://localhost:5173
-echo   API docs:          http://localhost:8000/docs
-echo.
-echo Ports currently listening:
-netstat -ano | findstr /R /C:":8000 .*LISTENING" /C:":5173 .*LISTENING"
-echo.
-pause
-goto menu
-
-rem ============================================================
-rem  Helpers
-rem ============================================================
-:check_prereqs
-where py >nul 2>&1
+:install_node
+if defined NODE_EXE exit /b 0
+echo Installing Node.js LTS ...
+where winget >nul 2>&1
 if errorlevel 1 (
-    where python >nul 2>&1
+    echo [ERROR] winget is not available; install Node.js manually.
+    exit /b 0
+)
+winget install --id OpenJS.NodeJS.LTS -e --silent --accept-package-agreements --accept-source-agreements
+call :refresh_path
+call :detect_node
+exit /b 0
+
+:install_postgresql
+if defined PG_BIN exit /b 0
+if defined PG_SERVICE exit /b 0
+echo Installing PostgreSQL 18 ...
+where choco >nul 2>&1
+if not errorlevel 1 (
+    choco install postgresql18 -y --no-progress --params "/Password:postgres /Port:5432"
+    call :refresh_path
+    call :detect_postgres
+    if defined PG_BIN exit /b 0
+)
+echo Falling back to the official PostgreSQL installer ...
+powershell -NoProfile -Command "Invoke-WebRequest -Uri 'https://get.enterprisedb.com/postgresql/postgresql-18.7-3-windows-x64.exe' -OutFile '%TEMP%\curasense_pg_setup.exe'"
+if exist "%TEMP%\curasense_pg_setup.exe" (
+    "%TEMP%\curasense_pg_setup.exe" --mode unattended --unattendedmodeui none --superpassword postgres --serverport 5432 --enable-components server,commandlinetools
+    del "%TEMP%\curasense_pg_setup.exe" >nul 2>&1
+    call :refresh_path
+    call :detect_postgres
+)
+exit /b 0
+
+:refresh_path
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"`) do set "PATH=%%P"
+exit /b 0
+
+rem ============================================================
+rem  PostgreSQL service / database
+rem ============================================================
+:ensure_postgres_running
+if not defined PG_SERVICE exit /b 0
+sc query "%PG_SERVICE%" 2>nul | find "RUNNING" >nul
+if not errorlevel 1 exit /b 0
+echo Starting PostgreSQL service %PG_SERVICE% ...
+net start "%PG_SERVICE%" >nul 2>&1
+if errorlevel 1 powershell -NoProfile -Command "Start-Service -Name '%PG_SERVICE%'" >nul 2>&1
+powershell -NoProfile -Command "1..10 | ForEach-Object { try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', %PG_PORT%); $c.Close(); exit 0 } catch { Start-Sleep -Seconds 1 } }; exit 1" >nul 2>&1
+if errorlevel 1 (
+    echo [WARN] PostgreSQL is not accepting connections on port %PG_PORT%.
+    echo        Run this file as administrator so the service can be started.
+)
+exit /b 0
+
+rem ============================================================
+rem  Backend environment and dependencies
+rem ============================================================
+:setup_backend
+echo.
+if not exist "%BACKEND_PY%" (
+    echo Creating backend\venv ...
+    "%PY_EXE%" -m venv "%BACKEND_DIR%\venv"
     if errorlevel 1 (
-        echo [ERROR] Python was not found on PATH.
-        echo         Install Python 3.10+ and try again.
-        pause
+        echo [ERROR] Could not create backend\venv.
         exit /b 1
     )
 )
-where npm >nul 2>&1
+"%BACKEND_PY%" -c "import fastapi, uvicorn, psycopg2" >nul 2>&1
+if not errorlevel 1 exit /b 0
+
+echo Installing backend dependencies ...
+"%BACKEND_PY%" -m pip install --upgrade pip
+"%BACKEND_PY%" -m pip install -r "%BACKEND_DIR%\requirements.txt"
 if errorlevel 1 (
-    echo [ERROR] npm was not found on PATH.
-    echo         Install Node.js and try again.
-    pause
+    echo [ERROR] Backend dependency installation failed.
     exit /b 1
 )
 exit /b 0
 
-:require_backend
-if exist "%BACKEND_PY%" exit /b 0
-echo [ERROR] backend\venv not found.
-echo         Run option 1 first to create the environment.
-pause
-exit /b 1
-
-:load_env
-if not exist "%ROOT%\backend\.env" exit /b 0
-for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%ROOT%\backend\.env") do (
-    if /i "%%A"=="DATABASE_URL" set "DATABASE_URL=%%B"
+:setup_frontend
+echo.
+if exist "%FRONTEND_DIR%\node_modules" exit /b 0
+echo Installing frontend dependencies ...
+pushd "%FRONTEND_DIR%"
+call npm install
+set "NPM_RESULT=!ERRORLEVEL!"
+popd
+if not "%NPM_RESULT%"=="0" (
+    echo [ERROR] npm install failed.
+    exit /b 1
 )
 exit /b 0
 
-:create_env
-echo       Creating backend\.env ...
-set "DB_URL="
-set /p "DB_URL=      DATABASE_URL [postgresql://postgres:postgres@localhost:5432/curasense_db]: "
-if not defined DB_URL set "DB_URL=postgresql://postgres:postgres@localhost:5432/curasense_db"
+:setup_env
+if exist "%BACKEND_DIR%\.env" exit /b 0
+echo.
+echo Creating backend\.env with development defaults ...
 set "JWT_SECRET="
 "%BACKEND_PY%" -c "import secrets; print(secrets.token_urlsafe(48))" > "%TEMP%\curasense_jwt.txt" 2>nul
 if exist "%TEMP%\curasense_jwt.txt" set /p "JWT_SECRET=" < "%TEMP%\curasense_jwt.txt"
 del "%TEMP%\curasense_jwt.txt" >nul 2>&1
 if not defined JWT_SECRET set "JWT_SECRET=change-me-to-a-long-random-string"
-powershell -NoProfile -Command "$lines = @('DATABASE_URL=' + $env:DB_URL, 'MODEL_STORAGE_PATH=ML/artifacts/models', 'MODEL_VERSION=latest', 'JWT_SECRET=' + $env:JWT_SECRET, 'ACCESS_TOKEN_MINUTES=480'); Set-Content -LiteralPath (Join-Path $env:ROOT 'backend\.env') -Value $lines -Encoding ASCII"
+powershell -NoProfile -Command "$lines = @('DATABASE_URL=postgresql://postgres:postgres@localhost:5432/curasense_db', 'MODEL_STORAGE_PATH=ML/artifacts/models', 'MODEL_VERSION=latest', 'JWT_SECRET=' + $env:JWT_SECRET, 'ACCESS_TOKEN_MINUTES=480'); Set-Content -LiteralPath (Join-Path $env:ROOT 'backend\.env') -Value $lines -Encoding ASCII"
 if errorlevel 1 (
     echo [ERROR] Could not write backend\.env.
-    echo         Create it manually with the variables listed in README.md.
-) else (
-    echo       Created backend\.env. Edit it if your database details differ.
+    exit /b 1
+)
+echo Created backend\.env. Edit it if your PostgreSQL password is not "postgres".
+exit /b 0
+
+rem ============================================================
+rem  Database migrations
+rem ============================================================
+:migrate
+echo.
+echo Applying database migrations ...
+"%BACKEND_PY%" "%BACKEND_DIR%\db\migrate.py"
+if errorlevel 1 (
+    echo.
+    echo [WARN] Migration failed. Check that:
+    echo        - PostgreSQL is running on port %PG_PORT%;
+    echo        - DATABASE_URL in backend\.env matches your password.
+    echo        The app will still start so you can inspect the error.
 )
 exit /b 0
 
-:finish
+rem ============================================================
+rem  Launch
+rem ============================================================
+:launch
 echo.
-echo Goodbye.
-endlocal
+echo Starting backend and frontend ...
+start "CuraSense API" /D "%BACKEND_DIR%" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000"
+ping -n 4 127.0.0.1 >nul
+start "CuraSense Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
+ping -n 4 127.0.0.1 >nul
+start "" http://localhost:5173
+echo.
+echo   Frontend: http://localhost:5173
+echo   API:      http://localhost:8000
+echo   Health:   http://localhost:8000/health
+echo   Docs:     http://localhost:8000/docs
+echo.
+echo Close the two server windows to stop the app.
 exit /b 0
