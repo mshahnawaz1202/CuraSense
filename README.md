@@ -414,10 +414,13 @@ What it does, in order:
    `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/curasense_db`
    and a randomly generated `JWT_SECRET`.
 7. **Applies migrations** with `backend\db\migrate.py`.
-8. **Starts the backend on `http://localhost:8000` and the frontend on
-   `http://localhost:5173`**, waits until `/health` answers, then opens the app
-   in the browser. If the backend does not come up, the launcher shows the
-   import error (or points you to the API window) instead of exiting silently.
+8. **Runs the backend and frontend inside the same console window** — no extra
+   terminal windows are opened. It waits until `/health` answers, then opens the
+   app in the browser. Server output is written to
+   `%TEMP%\CuraSense\api.log` and `%TEMP%\CuraSense\web.log`.
+9. **Keeps running until you stop it.** Press any key in the launcher window, or
+   close that window, and both servers are stopped. There is no hot reload in
+   this mode; run the launcher again after changing code.
 
 Notes:
 
@@ -428,6 +431,8 @@ Notes:
   demo accounts or patients. Sign up with your own credentials.
 - To inspect the environment without changing anything, run
   `curaSense.bat check`.
+- If a server is left behind after a forced close, run `curaSense.bat stop` to
+  free ports 8000 and 5173.
 
 ## Deployment (free tier, no credit card)
 

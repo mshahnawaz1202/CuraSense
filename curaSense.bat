@@ -29,6 +29,11 @@ if /i "%~1"=="check" (
     exit /b 0
 )
 
+if /i "%~1"=="stop" (
+    call :stop_servers
+    exit /b 0
+)
+
 echo ============================================================
 echo    CuraSense - Automatic Local Setup
 echo    Repo: %ROOT%
@@ -82,10 +87,7 @@ call :setup_backend || (pause & exit /b 1)
 call :setup_frontend || (pause & exit /b 1)
 call :setup_env
 call :migrate
-call :launch || exit /b 1
-
-echo.
-echo Done. The app is running in the two server windows.
+call :launch
 exit /b 0
 
 rem ============================================================
@@ -364,19 +366,22 @@ rem  Launch
 rem ============================================================
 :launch
 echo.
+set "RUN_DIR=%TEMP%\CuraSense"
+if not exist "%RUN_DIR%" mkdir "%RUN_DIR%"
+
 call :port_open 8000
 if "!PORT_OPEN!"=="1" (
-    echo Backend is already listening on port 8000 - leaving it running.
+    echo Backend is already listening on port 8000 - reusing it.
 ) else (
-    echo Starting backend ...
-    start "CuraSense API" /D "%BACKEND_DIR%" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000"
+    echo Starting backend  ^(log: %RUN_DIR%\api.log^)
+    start "" /b /d "%BACKEND_DIR%" cmd /c "venv\Scripts\python.exe -m uvicorn app.main:app --port 8000" > "%RUN_DIR%\api.log" 2>&1
 )
 call :port_open 5173
 if "!PORT_OPEN!"=="1" (
-    echo Frontend is already listening on port 5173 - leaving it running.
+    echo Frontend is already listening on port 5173 - reusing it.
 ) else (
-    echo Starting frontend ...
-    start "CuraSense Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
+    echo Starting frontend ^(log: %RUN_DIR%\web.log^)
+    start "" /b /d "%FRONTEND_DIR%" cmd /c "npm run dev" > "%RUN_DIR%\web.log" 2>&1
 )
 
 echo.
@@ -385,9 +390,9 @@ call :wait_url "http://127.0.0.1:8000/health" 60 "%BACKEND_PY%"
 if errorlevel 1 (
     echo.
     echo [ERROR] Backend did not answer on http://localhost:8000/health
-    echo         Open the "CuraSense API" window and read the error there.
-    echo         If the window closed, a leftover process may hold port 8000.
-    echo         Show it with:  netstat -ano ^| findstr :8000
+    echo         Last lines of %RUN_DIR%\api.log:
+    powershell -NoProfile -Command "Get-Content -LiteralPath '%RUN_DIR%\api.log' -Tail 25 -ErrorAction SilentlyContinue"
+    call :stop_servers
     pause
     exit /b 1
 )
@@ -396,8 +401,8 @@ echo [OK] Backend is running.
 echo Waiting for the frontend to answer ...
 call :wait_url "http://localhost:5173" 60 "%BACKEND_PY%"
 if errorlevel 1 (
-    echo [WARN] Frontend is still starting.
-    echo        Open the "CuraSense Frontend" window and read the error there.
+    echo [WARN] Frontend did not answer. Last lines of %RUN_DIR%\web.log:
+    powershell -NoProfile -Command "Get-Content -LiteralPath '%RUN_DIR%\web.log' -Tail 25 -ErrorAction SilentlyContinue"
 ) else (
     echo [OK] Frontend is running.
     start "" "http://localhost:5173"
@@ -409,12 +414,20 @@ echo   API:      http://localhost:8000
 echo   Health:   http://localhost:8000/health
 echo   Docs:     http://localhost:8000/docs
 echo.
-echo Close the two server windows to stop the app.
+echo The app runs inside this window.
+echo Press any key, or close this window, to stop it.
+pause >nul
+call :stop_servers
 exit /b 0
 
 rem ============================================================
 rem  Launch helpers
 rem ============================================================
+:stop_servers
+echo.
+echo Stopping CuraSense servers ...
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8000,5173 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+exit /b 0
 :port_open
 powershell -NoProfile -Command "if (Get-NetTCPConnection -LocalPort %~1 -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }" >nul 2>&1
 if errorlevel 1 (
