@@ -164,6 +164,7 @@ ML/
   artifacts/           Generated datasets, checkpoints, and model artifacts
 data/                  Local MIMIC-IV files (not committed)
 docs/                  Detailed requirements and design documentation
+curaSense.bat          Windows local-development launcher (setup, run, checks)
 ```
 
 ## Prerequisites
@@ -211,7 +212,27 @@ MODEL_STORAGE_PATH=ML/artifacts/models
 MODEL_VERSION=latest
 JWT_SECRET=generate-a-long-random-secret
 ACCESS_TOKEN_MINUTES=480
+
+# Optional local/deployment settings
+# ALLOWED_ORIGINS=https://your-app.vercel.app
+# SAFETY_MAX_LEVEL_JUMP=2
+# EMAIL_OTP_DEBUG=false
+# SMTP_HOST=smtp.gmail.com
+# SMTP_PORT=587
+# SMTP_USERNAME=<smtp-user>
+# SMTP_PASSWORD=<smtp-app-password>
+# SMTP_FROM=CuraSense <no-reply@example.com>
+# SMTP_USE_TLS=true
+# SMTP_USE_SSL=false
+# SMTP_TIMEOUT=15
+# FRONTEND_URL=https://your-frontend.vercel.app
+# PUBLIC_BASE_URL=https://your-backend.vercel.app
+# CURASENSE_DB_IPV4=1
+# TORCH_NUM_THREADS=1
 ```
+
+`backend\.env` is git-ignored. Never commit the real file or paste its values
+into documentation, issues, or chat.
 
 `MODEL_VERSION=latest` loads the highest versioned artifact. Set it to an
 explicit version such as `v0.1.0` when a specific artifact is required.
@@ -237,8 +258,17 @@ live in the git-ignored `DEPLOY_SECRETS.local.md`.
 | `SMTP_PASSWORD` | optional | SMTP app password (keep secret) |
 | `SMTP_FROM` | optional | sender address shown in emails |
 | `SMTP_USE_TLS` / `SMTP_USE_SSL` | optional | `true` / `false`; inferred from the port when unset |
+| `SMTP_TIMEOUT` | optional | SMTP socket timeout in seconds (default `15`) |
+| `EMAIL_OTP_DEBUG` | optional | `true` returns the login OTP in the API response instead of emailing it. **Local testing only** |
 | `FRONTEND_URL` | optional | deployed frontend URL used for the "Open CuraSense" email button |
 | `PUBLIC_BASE_URL` | optional | deployed backend URL used for the hosted copy-code page |
+| `SAFETY_MAX_LEVEL_JUMP` | optional | maximum allowed IV-fluid/vasopressor level jump between recommendations (default `2`) |
+| `CURASENSE_DB_IPV4` | optional | `1` (default) forces IPv4 for PostgreSQL connections to avoid IPv6 resolution issues |
+| `TORCH_NUM_THREADS` | optional | CPU threads for PyTorch inference (default `1`, suited to small hosts) |
+
+The backend reads these from `backend\.env` (loaded at startup) or from the
+host's environment variables. Only names are documented here — never commit
+values for `JWT_SECRET`, `SMTP_PASSWORD`, or `DATABASE_URL`.
 
 For the frontend, set one build-time variable in the host (e.g. Vercel):
 
@@ -355,6 +385,43 @@ The frontend flow is: create an account, log in, open the dashboard, submit a
 patient state, and request a recommendation. The dashboard routes require a
 Bearer token; patient-state and recommendation routes are the current
 milestone's raw model workflow.
+
+There is no seeded demo data. Sign up in the app with your own credentials; a
+new account starts with an empty dashboard.
+
+### One-click local launcher: `curaSense.bat`
+
+`curaSense.bat` at the repository root wraps the steps above in a menu. Run it
+by double-clicking, or from a terminal:
+
+```powershell
+.\curaSense.bat
+```
+
+```text
+[1]  First-time setup (venv + dependencies + .env)
+[2]  Apply database migrations
+[3]  Verify database schema
+[4]  Start backend API        http://localhost:8000
+[5]  Start frontend           http://localhost:5173
+[6]  Start backend + frontend
+[7]  Run API verification checks
+[8]  Show status / health
+[0]  Exit
+```
+
+- **1** creates `backend\venv` if missing, installs `backend\requirements.txt`,
+  runs `npm install` in `frontend`, and writes `backend\.env` only when it does
+  not already exist. It prompts for `DATABASE_URL` and generates a random
+  `JWT_SECRET`; all other variables are left for you to add.
+- **2** / **3** run `backend\db\migrate.py` and `backend\db\verify_schema.py`.
+- **4** / **5** / **6** start Uvicorn and/or Vite in separate windows.
+- **7** runs `backend\checks\verify_api.py`, `verify_auth.py`, and
+  `verify_data_isolation.py` against a backend already running on port 8000.
+- **8** checks `/health` and whether ports 8000/5173 are listening.
+
+The launcher never seeds accounts or patients, and it does not overwrite an
+existing `backend\.env`.
 
 ## Deployment (free tier, no credit card)
 
