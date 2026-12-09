@@ -415,7 +415,9 @@ What it does, in order:
    and a randomly generated `JWT_SECRET`.
 7. **Applies migrations** with `backend\db\migrate.py`.
 8. **Starts the backend on `http://localhost:8000` and the frontend on
-   `http://localhost:5173`**, then opens the app in the browser.
+   `http://localhost:5173`**, waits until `/health` answers, then opens the app
+   in the browser. If the backend does not come up, the launcher shows the
+   import error (or points you to the API window) instead of exiting silently.
 
 Notes:
 

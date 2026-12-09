@@ -59,27 +59,30 @@ if not defined PY_EXE (
     echo.
     echo [ERROR] Python is still not available. Install Python 3.10+ from
     echo         https://www.python.org/downloads/ and run this file again.
+    pause
     exit /b 1
 )
 if not defined NODE_EXE (
     echo.
     echo [ERROR] Node.js is still not available. Install Node.js LTS from
     echo         https://nodejs.org/ and run this file again.
+    pause
     exit /b 1
 )
 if not defined PG_BIN if not defined PG_SERVICE (
     echo.
     echo [ERROR] PostgreSQL is still not available. Install PostgreSQL 18 from
     echo         https://www.postgresql.org/download/windows/ and run again.
+    pause
     exit /b 1
 )
 
 call :ensure_postgres_running
-call :setup_backend
-call :setup_frontend
+call :setup_backend || (pause & exit /b 1)
+call :setup_frontend || (pause & exit /b 1)
 call :setup_env
 call :migrate
-call :launch
+call :launch || exit /b 1
 
 echo.
 echo Done. Backend and frontend windows are starting.
@@ -282,13 +285,29 @@ if not exist "%BACKEND_PY%" (
     )
 )
 "%BACKEND_PY%" -c "import fastapi, uvicorn, psycopg2" >nul 2>&1
-if not errorlevel 1 exit /b 0
-
-echo Installing backend dependencies ...
-"%BACKEND_PY%" -m pip install --upgrade pip
-"%BACKEND_PY%" -m pip install -r "%BACKEND_DIR%\requirements.txt"
 if errorlevel 1 (
-    echo [ERROR] Backend dependency installation failed.
+    echo Installing backend dependencies ...
+    "%BACKEND_PY%" -m pip install --upgrade pip
+    "%BACKEND_PY%" -m pip install -r "%BACKEND_DIR%\requirements.txt"
+    if errorlevel 1 (
+        echo [ERROR] Backend dependency installation failed.
+        exit /b 1
+    )
+)
+
+echo Checking that the backend application imports ...
+pushd "%BACKEND_DIR%"
+"%BACKEND_PY%" -c "import app.main" >nul 2>&1
+set "IMPORT_RESULT=!ERRORLEVEL!"
+popd
+if not "%IMPORT_RESULT%"=="0" (
+    echo [ERROR] The backend failed to start: it cannot import app.main.
+    echo         Error details:
+    pushd "%BACKEND_DIR%"
+    "%BACKEND_PY%" -c "import app.main"
+    popd
+    echo.
+    echo         Fix the error above, then run this file again.
     exit /b 1
 )
 exit /b 0
@@ -345,12 +364,45 @@ rem  Launch
 rem ============================================================
 :launch
 echo.
-echo Starting backend and frontend ...
-start "CuraSense API" /D "%BACKEND_DIR%" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000"
-ping -n 4 127.0.0.1 >nul
-start "CuraSense Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
-ping -n 4 127.0.0.1 >nul
-start "" http://localhost:5173
+call :port_open 8000
+if "!PORT_OPEN!"=="1" (
+    echo Backend is already listening on port 8000 - leaving it running.
+) else (
+    echo Starting backend ...
+    start "CuraSense API" /D "%BACKEND_DIR%" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000"
+)
+call :port_open 5173
+if "!PORT_OPEN!"=="1" (
+    echo Frontend is already listening on port 5173 - leaving it running.
+) else (
+    echo Starting frontend ...
+    start "CuraSense Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev"
+)
+
+echo.
+echo Waiting for the backend to answer ...
+call :wait_url "http://localhost:8000/health" 60
+if errorlevel 1 (
+    echo.
+    echo [ERROR] Backend did not answer on http://localhost:8000/health
+    echo         Open the "CuraSense API" window and read the error there.
+    echo         If the window closed, a leftover process may hold port 8000.
+    echo         Show it with:  netstat -ano ^| findstr :8000
+    pause
+    exit /b 1
+)
+echo [OK] Backend is running.
+
+echo Waiting for the frontend to answer ...
+call :wait_url "http://localhost:5173" 60
+if errorlevel 1 (
+    echo [WARN] Frontend is still starting.
+    echo        Open the "CuraSense Frontend" window and read the error there.
+) else (
+    echo [OK] Frontend is running.
+    start "" "http://localhost:5173"
+)
+
 echo.
 echo   Frontend: http://localhost:5173
 echo   API:      http://localhost:8000
@@ -359,3 +411,15 @@ echo   Docs:     http://localhost:8000/docs
 echo.
 echo Close the two server windows to stop the app.
 exit /b 0
+
+rem ============================================================
+rem  Launch helpers
+rem ============================================================
+:port_open
+set "PORT_OPEN="
+for /f "delims=" %%R in ('powershell -NoProfile -Command "try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', %~1); $c.Close(); '1' } catch { '0' }"') do set "PORT_OPEN=%%R"
+exit /b 0
+
+:wait_url
+powershell -NoProfile -Command "1..%~2 | ForEach-Object { try { $null = Invoke-WebRequest -Uri '%~1' -TimeoutSec 2 -UseBasicParsing; exit 0 } catch { Start-Sleep -Seconds 1 } }; exit 1"
+exit /b %ERRORLEVEL%
