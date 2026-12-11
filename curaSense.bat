@@ -95,6 +95,7 @@ rem  Tool detection
 rem ============================================================
 :detect_tools
 set "PY_EXE="
+set "PY_VERSION="
 set "NODE_EXE="
 set "PG_BIN="
 set "PG_SERVICE="
@@ -104,22 +105,45 @@ call :detect_postgres
 exit /b 0
 
 :detect_python
-for /f "delims=" %%P in ('where python 2^>nul') do (
-    if not defined PY_EXE set "PY_EXE=%%P"
-)
-if defined PY_EXE (
-    "%PY_EXE%" -c "import sys; raise SystemExit(0 if sys.version_info >= (3,10) else 1)" >nul 2>&1
-    if errorlevel 1 set "PY_EXE="
+rem Python 3.12 is the supported interpreter: the pinned requirements ship
+rem cp312 wheels and 3.15 is too new for them.  Detection avoids `py -c`
+rem inside for/f (its nested quotes break cmd) and checks fixed install
+rem locations first, so a 3.15 on PATH cannot win.
+set "PY_EXE="
+set "PY_VERSION="
+set "PY_MM="
+if defined CURASENSE_PYTHON if exist "%CURASENSE_PYTHON%" set "PY_EXE=%CURASENSE_PYTHON%"
+if not defined PY_EXE if exist "%LocalAppData%\Programs\Python\Python312\python.exe" set "PY_EXE=%LocalAppData%\Programs\Python\Python312\python.exe"
+if not defined PY_EXE if exist "%ProgramFiles%\Python312\python.exe" set "PY_EXE=%ProgramFiles%\Python312\python.exe"
+if not defined PY_EXE if exist "%ProgramFiles(x86)%\Python312\python.exe" set "PY_EXE=%ProgramFiles(x86)%\Python312\python.exe"
+if not defined PY_EXE if exist "C:\Python312\python.exe" set "PY_EXE=C:\Python312\python.exe"
+if not defined PY_EXE (
+    for /f "delims=" %%P in ('where python 2^>nul') do (
+        if not defined PY_EXE (
+            "%%P" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,15) else 1)" >nul 2>&1
+            if not errorlevel 1 set "PY_EXE=%%P"
+        )
+    )
 )
 if not defined PY_EXE (
     for /d %%D in ("%LocalAppData%\Programs\Python\Python3*") do (
-        if not defined PY_EXE if exist "%%D\python.exe" set "PY_EXE=%%D\python.exe"
+        if not defined PY_EXE if exist "%%D\python.exe" (
+            "%%D\python.exe" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,15) else 1)" >nul 2>&1
+            if not errorlevel 1 set "PY_EXE=%%D\python.exe"
+        )
     )
 )
 if not defined PY_EXE (
     for /d %%D in ("C:\Python3*") do (
-        if not defined PY_EXE if exist "%%D\python.exe" set "PY_EXE=%%D\python.exe"
+        if not defined PY_EXE if exist "%%D\python.exe" (
+            "%%D\python.exe" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,15) else 1)" >nul 2>&1
+            if not errorlevel 1 set "PY_EXE=%%D\python.exe"
+        )
     )
+)
+if defined PY_EXE (
+    for /f "tokens=2" %%V in ('"%PY_EXE%" --version 2^>^&1') do set "PY_VERSION=%%V"
+    for /f "tokens=1,2 delims=." %%A in ("!PY_VERSION!") do set "PY_MM=%%A.%%B"
 )
 exit /b 0
 
@@ -148,9 +172,10 @@ exit /b 0
 :report_checks
 echo Checks:
 if defined PY_EXE (
-    for /f "usebackq delims=" %%V in (`"%PY_EXE%" --version 2^>^&1`) do echo    [OK]   %%V
+    echo    [OK]   Python !PY_VERSION!
+    if not "!PY_MM!"=="3.12" echo    [WARN] Python 3.12 is recommended; !PY_VERSION! may lack matching cp312 wheels
 ) else (
-    echo    [MISS] Python 3.10+
+    echo    [MISS] Python 3.12
 )
 if defined NODE_EXE (
     for /f "usebackq delims=" %%V in (`"%NODE_EXE%" --version 2^>^&1`) do echo    [OK]   Node %%V
@@ -172,7 +197,15 @@ if exist "%ROOT%\backend\.env" (
     echo    [INFO] backend\.env will be created
 )
 if exist "%BACKEND_PY%" (
-    echo    [OK]   backend\venv
+    set "VENV_VERSION="
+    set "VENV_MM="
+    for /f "tokens=2" %%V in ('"%BACKEND_PY%" --version 2^>^&1') do set "VENV_VERSION=%%V"
+    for /f "tokens=1,2 delims=." %%A in ("!VENV_VERSION!") do set "VENV_MM=%%A.%%B"
+    if /i "!VENV_MM!"=="!PY_MM!" (
+        echo    [OK]   backend\venv -- Python !VENV_VERSION!
+    ) else (
+        echo    [WARN] backend\venv has Python !VENV_VERSION!; it will be rebuilt with !PY_VERSION!
+    )
 ) else (
     echo    [INFO] backend\venv will be created
 )
@@ -278,8 +311,35 @@ rem  Backend environment and dependencies
 rem ============================================================
 :setup_backend
 echo.
+if exist "%BACKEND_PY%" (
+    set "VENV_VERSION="
+    set "VENV_MM="
+    for /f "tokens=2" %%V in ('"%BACKEND_PY%" --version 2^>^&1') do set "VENV_VERSION=%%V"
+    for /f "tokens=1,2 delims=." %%A in ("!VENV_VERSION!") do set "VENV_MM=%%A.%%B"
+    if /i not "!VENV_MM!"=="!PY_MM!" (
+        set "BLOCK_PID="
+        for /f "delims=" %%P in ('powershell -NoProfile -Command "(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess"') do set "BLOCK_PID=%%P"
+        if defined BLOCK_PID (
+            echo [ERROR] backend\venv must be rebuilt for Python !PY_VERSION!,
+            echo         but port 8000 is in use by PID !BLOCK_PID!.
+            echo         Stop it first, then run this file again:
+            echo             curaSense.bat stop
+            exit /b 1
+        )
+        echo [WARN] backend\venv was built with Python !VENV_VERSION!.
+        echo        Rebuilding it with Python !PY_VERSION! ...
+        attrib -R -S -H "%BACKEND_DIR%\venv\*" /S /D >nul 2>&1
+        rmdir /s /q "%BACKEND_DIR%\venv"
+        if exist "%BACKEND_PY%" (
+            echo [ERROR] Windows still has files open inside backend\venv.
+            echo         Close any terminal, editor or antivirus scan using it,
+            echo         then run this file again.
+            exit /b 1
+        )
+    )
+)
 if not exist "%BACKEND_PY%" (
-    echo Creating backend\venv ...
+    echo Creating backend\venv with Python !PY_VERSION! ...
     "%PY_EXE%" -m venv "%BACKEND_DIR%\venv"
     if errorlevel 1 (
         echo [ERROR] Could not create backend\venv.
@@ -289,10 +349,12 @@ if not exist "%BACKEND_PY%" (
 "%BACKEND_PY%" -c "import fastapi, uvicorn, psycopg2" >nul 2>&1
 if errorlevel 1 (
     echo Installing backend dependencies ...
-    "%BACKEND_PY%" -m pip install --upgrade pip
-    "%BACKEND_PY%" -m pip install -r "%BACKEND_DIR%\requirements.txt"
+    rem Do not upgrade pip here: a partially-written pip breaks the venv and the
+    rem bundled pip already installs these pinned wheels correctly.
+    "%BACKEND_PY%" -m pip install --disable-pip-version-check -r "%BACKEND_DIR%\requirements.txt"
     if errorlevel 1 (
         echo [ERROR] Backend dependency installation failed.
+        echo         If pip itself is broken, delete backend\venv and run again.
         exit /b 1
     )
 )
@@ -374,6 +436,10 @@ if "!PORT_OPEN!"=="1" (
     echo Backend is already listening on port 8000 - reusing it.
 ) else (
     echo Starting backend  ^(log: %RUN_DIR%\api.log^)
+    rem backend/app/main.py reads ALLOWED_ORIGINS when it is imported, which is
+    rem before backend\.env is loaded. Pass the local dev origins in the
+    rem environment so a Vite port shift (5174, 5175 ...) cannot cause CORS 400s.
+    set "ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:5175,http://127.0.0.1:5176"
     start "" /b /d "%BACKEND_DIR%" cmd /c "venv\Scripts\python.exe -m uvicorn app.main:app --port 8000" > "%RUN_DIR%\api.log" 2>&1
 )
 call :port_open 5173
