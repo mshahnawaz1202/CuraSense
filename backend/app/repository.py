@@ -87,14 +87,16 @@ def insert_state(cur, patient_id: int, values: dict[str, Any]) -> int:
 
     ``additional_features`` (the dashboard wizard's bedside context) is stored in
     the schema's existing JSONB slot; an absent value becomes an empty object so
-    the column's NOT NULL contract is preserved.
+    the column's NOT NULL contract is preserved. ``observed_features`` records
+    which measurements were supplied; missing values have already been imputed
+    with the training rule by the caller.
     """
     cur.execute(
         """
         INSERT INTO patient_state_record (
             patient_id, "timestamp", map_value, heart_rate, lactate,
-            urine_output, creatinine, additional_features
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            urine_output, creatinine, additional_features, observed_features
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING state_id
         """,
         (
@@ -106,9 +108,31 @@ def insert_state(cur, patient_id: int, values: dict[str, Any]) -> int:
             values["urine_output"],
             values["creatinine"],
             json.dumps(values.get("additional_features") or {}),
+            json.dumps(values.get("observed_features") or {}),
         ),
     )
     return int(cur.fetchone()[0])
+
+
+def fetch_previous_state_values(
+    cur, patient_id: int, before_timestamp
+) -> dict[str, Any] | None:
+    """Latest earlier state for forward-filling missing measurements."""
+    cur.execute(
+        """
+        SELECT map_value, heart_rate, lactate, urine_output, creatinine
+        FROM patient_state_record
+        WHERE patient_id = %s AND "timestamp" < %s
+        ORDER BY "timestamp" DESC
+        LIMIT 1
+        """,
+        (patient_id, before_timestamp),
+    )
+    row = cur.fetchone()
+    if row is None:
+        return None
+    return dict(zip(FEATURE_COLUMNS, row))
+
 
 
 def fetch_state(cur, state_id: int, clinician_id: int) -> dict[str, Any] | None:
@@ -116,7 +140,7 @@ def fetch_state(cur, state_id: int, clinician_id: int) -> dict[str, Any] | None:
     cur.execute(
         f"""
         SELECT s.state_id, s.patient_id, s."timestamp", s.map_value, s.heart_rate,
-               s.lactate, s.urine_output, s.creatinine
+               s.lactate, s.urine_output, s.creatinine, s.observed_features
         FROM patient_state_record s
         JOIN patient p ON p.patient_id = s.patient_id
         WHERE s.state_id = %s AND p.clinician_id = %s
@@ -126,7 +150,7 @@ def fetch_state(cur, state_id: int, clinician_id: int) -> dict[str, Any] | None:
     row = cur.fetchone()
     if row is None:
         return None
-    keys = ("state_id", "patient_id", "timestamp", *FEATURE_COLUMNS)
+    keys = ("state_id", "patient_id", "timestamp", *FEATURE_COLUMNS, "observed_features")
     return dict(zip(keys, row))
 
 
@@ -159,6 +183,39 @@ def fetch_window(
     return [(row[1], row[2], row[3], row[4], row[5]) for row in rows]
 
 
+def fetch_window_with_flags(
+    cur,
+    patient_id: int,
+    end_timestamp: datetime,
+    window_hours: int,
+) -> list[dict[str, Any]]:
+    """Trailing window rows plus each row's observed-feature map."""
+    cur.execute(
+        """
+        SELECT "timestamp", map_value, heart_rate, lactate, urine_output,
+               creatinine, observed_features
+        FROM patient_state_record
+        WHERE patient_id = %s
+          AND "timestamp" <= %s
+          AND "timestamp" > %s - make_interval(hours => %s)
+        ORDER BY "timestamp" DESC
+        LIMIT %s
+        """,
+        (patient_id, end_timestamp, end_timestamp, window_hours, window_hours),
+    )
+    rows = cur.fetchall()
+    rows.reverse()
+    return [
+        {
+            "timestamp": row[0],
+            "values": tuple(row[1:6]),
+            "observed": row[6] or {},
+        }
+        for row in rows
+    ]
+
+
+
 def fetch_action_levels(cur, action_id: int) -> tuple[int, int]:
     """(iv_fluid_level, vasopressor_level) for an action in the seeded table."""
     cur.execute(
@@ -176,7 +233,9 @@ def fetch_recommendation(cur, state_id: int) -> dict[str, Any] | None:
     cur.execute(
         """
         SELECT r.recommendation_id, r.recommended_action_id, r.action_values,
-               r.created_at, a.iv_fluid_level, a.vasopressor_level
+               r.created_at, a.iv_fluid_level, a.vasopressor_level,
+               r.state_id, r.model_version, r.candidate_action_id,
+               r.selection_reason, r.assessment_status
         FROM treatment_recommendation_record r
         JOIN treatment_action_record a ON a.action_id = r.recommended_action_id
         WHERE r.state_id = %s
@@ -193,6 +252,11 @@ def fetch_recommendation(cur, state_id: int) -> dict[str, Any] | None:
         "created_at": row[3],
         "iv_fluid_level": int(row[4]),
         "vasopressor_level": int(row[5]),
+        "state_id": int(row[6]),
+        "model_version": row[7],
+        "candidate_action_id": int(row[8]) if row[8] is not None else None,
+        "selection_reason": row[9],
+        "assessment_status": row[10] or "legacy",
     }
 
 
@@ -201,19 +265,33 @@ def insert_recommendation(
     state_id: int,
     action_id: int,
     action_values: dict[str, float],
+    model_version: str | None = None,
+    candidate_action_id: int | None = None,
+    selection_reason: str | None = None,
+    assessment_status: str = "legacy",
 ) -> tuple[int, Any]:
     """Persist the recommendation; return (recommendation_id, created_at)."""
     cur.execute(
         """
         INSERT INTO treatment_recommendation_record (
-            state_id, recommended_action_id, action_values
-        ) VALUES (%s, %s, %s)
+            state_id, recommended_action_id, action_values, model_version,
+            candidate_action_id, selection_reason, assessment_status
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
         RETURNING recommendation_id, created_at
         """,
-        (state_id, action_id, json.dumps(action_values)),
+        (
+            state_id,
+            action_id,
+            json.dumps(action_values),
+            model_version,
+            candidate_action_id,
+            selection_reason,
+            assessment_status,
+        ),
     )
     row = cur.fetchone()
     return int(row[0]), row[1]
+
 
 
 def fetch_dashboard_stats(cur, clinician_id: int) -> dict[str, Any]:
@@ -269,6 +347,8 @@ _PATIENT_SELECT = """
            r.created_at    AS recommendation_created_at,
            r.state_id      AS recommendation_state_id,
            r.state_timestamp AS recommendation_state_timestamp,
+           r.model_version AS recommendation_model_version,
+           r.assessment_status AS recommendation_assessment_status,
            a.iv_fluid_level,
            a.vasopressor_level
     FROM patient p
@@ -290,7 +370,8 @@ _PATIENT_SELECT = """
     ) ctx ON TRUE
     LEFT JOIN LATERAL (
         SELECT r2.recommendation_id, r2.recommended_action_id, r2.action_values,
-               r2.created_at, r2.state_id, s2."timestamp" AS state_timestamp
+               r2.created_at, r2.state_id, s2."timestamp" AS state_timestamp,
+               r2.model_version, r2.assessment_status
         FROM treatment_recommendation_record r2
         JOIN patient_state_record s2 ON s2.state_id = r2.state_id
         WHERE s2.patient_id = p.patient_id

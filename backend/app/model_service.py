@@ -141,3 +141,33 @@ def recommend(window_states) -> tuple[int, dict[str, float], str]:
         for item in sorted(result["top_actions"], key=lambda item: item["action_id"])
     }
     return int(result["recommended_action_id"]), action_values, bundle.version
+
+
+def action_values_batch(window_states) -> np.ndarray:
+    """Score a batch of raw windows; returns (n, n_actions) float32 Q-values.
+
+    Used by the explanation and simulation paths, which need many forward
+    passes against the same frozen model. The Torch and NumPy bundles expose
+    the same embedding/network pieces, so both deployment paths are supported.
+    """
+    import numpy as np
+
+    bundle = get_bundle()
+    windows = np.asarray(window_states, dtype=np.float32)
+    if windows.ndim == 2:
+        windows = windows[None, :, :]
+    if windows.ndim != 3:
+        raise ValueError(f"expected 2-D or 3-D windows, got {windows.shape}")
+
+    embeddings = bundle.embed(windows, normalize=True)
+    embeddings = np.asarray(embeddings, dtype=np.float32)
+
+    if hasattr(bundle, "policy"):
+        import torch
+
+        with torch.no_grad():
+            q = bundle.policy(torch.from_numpy(embeddings)).cpu().numpy()
+    else:
+        q = bundle._q_network(embeddings)
+    return np.asarray(q, dtype=np.float32)
+

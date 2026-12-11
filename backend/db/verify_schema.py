@@ -39,8 +39,17 @@ from app.db import database_url, get_connection  # noqa: E402
 
 EXPECTED_TABLES = [
     "clinicians",
+    "clinician_session",
+    "model_evaluation_run",
     "patient",
     "patient_state_record",
+    "recommendation_alternative",
+    "recommendation_assessment",
+    "recommendation_explanation",
+    "recommendation_safety",
+    "recommendation_uncertainty",
+    "simulation_run",
+    "simulation_step",
     "treatment_action_record",
     "treatment_recommendation_record",
 ]
@@ -161,15 +170,19 @@ def check_columns(cur) -> None:
     for table, column, data_type, is_nullable in cur.fetchall():
         actual.setdefault(table, []).append((column, data_type))
         qualified = f"{table}.{column}"
-        if is_nullable == "YES" and qualified not in NULLABLE_COLUMNS:
+        if (
+            table in EXPECTED_COLUMNS
+            and is_nullable == "YES"
+            and qualified not in NULLABLE_COLUMNS
+        ):
             nullable.append(qualified)
 
-    for table in EXPECTED_TABLES:
+    for table in EXPECTED_COLUMNS:
         equal(actual.get(table), EXPECTED_COLUMNS[table], f"{table} columns")
 
     check(
         not nullable,
-        "every column is NOT NULL except the documented optional ones",
+        "every core column is NOT NULL except the documented optional ones",
         ", ".join(nullable) or "none nullable",
     )
 
@@ -193,11 +206,30 @@ def check_foreign_keys(cur) -> None:
         """
     )
     definitions = cur.fetchall()
-    equal(len(definitions), len(EXPECTED_FOREIGN_KEYS), "foreign key count")
+    check(
+        len(definitions) >= len(EXPECTED_FOREIGN_KEYS),
+        "foreign key count covers the core and linked tables",
+        f"expected at least {len(EXPECTED_FOREIGN_KEYS)}, got {len(definitions)}",
+    )
 
     for table, fragment in EXPECTED_FOREIGN_KEYS:
         found = any(child == table and fragment in definition for child, definition in definitions)
         check(found, f"{table} → {fragment}", "" if found else "missing")
+
+    linked = {
+        "clinician_session",
+        "recommendation_safety",
+        "recommendation_uncertainty",
+        "recommendation_explanation",
+        "recommendation_alternative",
+        "recommendation_assessment",
+        "simulation_run",
+        "simulation_step",
+    }
+    linked_with_fk = {
+        child for child, _definition in definitions if child in linked
+    }
+    equal(linked_with_fk, linked, "every linked record table has a foreign key")
 
 
 def check_action_space(cur) -> None:
