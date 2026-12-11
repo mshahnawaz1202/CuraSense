@@ -10,7 +10,7 @@ import psycopg2
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
 
-from . import auth_repository
+from . import auth_repository, sessions
 from .db import get_connection
 from .email_service import (
     EmailDeliveryError,
@@ -107,10 +107,17 @@ def login(payload: LoginRequest) -> TokenResponse:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    token, expires_in = create_access_token(clinician)
+    # The session row is the revocation/idle authority; the token carries its id.
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            session_id, idle_seconds = sessions.create_session(
+                cur, int(clinician["clinician_id"])
+            )
+
+    token, _token_seconds = create_access_token(clinician, session_id)
     return TokenResponse(
         access_token=token,
-        expires_in=expires_in,
+        expires_in=idle_seconds,
         clinician=ClinicianOut(
             clinician_id=clinician["clinician_id"],
             email=clinician["email"],
@@ -506,16 +513,21 @@ def reset_forgotten_password(payload: ForgotPasswordResetRequest) -> dict[str, s
     with get_connection() as conn:
         with conn.cursor() as cur:
             auth_repository.update_password(cur, clinician_id, password_hash)
+            # A password change ends every other session for this account.
+            sessions.revoke_all(cur, clinician_id, claims.get("sid"))
 
     return {"status": "password_reset"}
 
 
 @router.post("/logout")
-def logout() -> dict[str, str]:
-    """Acknowledge logout.
+def logout(claims: dict = Depends(current_clinician)) -> dict[str, str]:
+    """Revoke the current server-side session (FR-48).
 
-    Tokens are stateless JWTs, so there is no server-side session to revoke:
-    the frontend deletes the token. This endpoint exists so the client has a
-    single, explicit call to make (and a place to add revocation later).
+    The browser also discards its token, but the database row is the authority:
+    replaying the old token after logout returns 401.
     """
-    return {"status": "logged_out"}
+    clinician_id = int(claims["sub"])
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            sessions.revoke(cur, claims.get("sid"))
+    return {"status": "logged_out", "clinician_id": str(clinician_id)}
