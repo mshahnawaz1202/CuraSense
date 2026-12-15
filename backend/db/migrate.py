@@ -41,6 +41,16 @@ EXPECTED_TABLES = {
     "treatment_action_record",
     "treatment_recommendation_record",
     "clinicians",
+    # 100% milestone linked records (migration 009).
+    "clinician_session",
+    "recommendation_safety",
+    "recommendation_uncertainty",
+    "recommendation_explanation",
+    "recommendation_alternative",
+    "recommendation_assessment",
+    "simulation_run",
+    "simulation_step",
+    "model_evaluation_run",
 }
 
 
@@ -143,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         raise SystemExit(f"ERROR: expected tables missing after migration: {sorted(missing)}")
     if extra:
-        print(f"WARNING: unexpected tables present: {sorted(extra)} (the 40% scope is 4 tables)")
+        print(f"WARNING: unexpected tables present: {sorted(extra)}")
 
     print("OK — core schema is up to date.")
     return 0

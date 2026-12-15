@@ -12,7 +12,7 @@ from typing import Any
 import psycopg2
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from . import repository, safety
+from . import analysis_repository, analysis_service, repository, safety
 from .db import get_connection
 from .schemas import (
     PatientDetailResponse,
@@ -62,6 +62,13 @@ def _state_out(row: dict[str, Any]) -> StateOut | None:
 
 
 def _safety_for(cur, row: dict[str, Any]) -> dict[str, object]:
+    stored = analysis_repository.fetch_safety(cur, int(row["recommendation_id"]))
+    if stored is not None:
+        return {
+            "is_safe": bool(stored["is_safe"]),
+            "flag_reason": stored["flag_reason"],
+            "safety_baseline": stored["baseline_source"],
+        }
     previous = repository.fetch_previous_recommendation_levels(
         cur,
         int(row["patient_id"]),
@@ -83,6 +90,9 @@ def list_patients(clinician: dict = Depends(current_clinician)) -> PatientListRe
                 recommendation = None
                 if row["recommendation_id"] is not None:
                     result = _safety_for(cur, row)
+                    uncertainty_row = analysis_repository.fetch_uncertainty(
+                        cur, int(row["recommendation_id"])
+                    )
                     recommendation = RecommendationSummary(
                         recommendation_id=int(row["recommendation_id"]),
                         state_id=int(row["recommendation_state_id"]),
@@ -93,6 +103,20 @@ def list_patients(clinician: dict = Depends(current_clinician)) -> PatientListRe
                         flag_reason=result["flag_reason"],
                         safety_baseline=result["safety_baseline"],
                         created_at=row["recommendation_created_at"],
+                        model_version=row.get("recommendation_model_version"),
+                        assessment_status=(
+                            row.get("recommendation_assessment_status") or "legacy"
+                        ),
+                        confidence_score=(
+                            uncertainty_row["confidence_score"]
+                            if uncertainty_row
+                            else None
+                        ),
+                        is_ood=(
+                            bool(uncertainty_row["is_ood"])
+                            if uncertainty_row
+                            else None
+                        ),
                     )
                 items.append(
                     PatientListItem(
@@ -193,21 +217,20 @@ def get_patient(
             history = repository.fetch_state_history(cur, patient_id)
             recommendation = None
             if row["recommendation_id"] is not None:
-                result = _safety_for(cur, row)
-                recommendation = RecommendationOut(
-                    recommendation_id=int(row["recommendation_id"]),
-                    iv_fluid_level=int(row["iv_fluid_level"]),
-                    vasopressor_level=int(row["vasopressor_level"]),
-                    action_label=f"A{int(row['recommended_action_id'])}",
-                    action_values={
-                        str(action_id): float(value)
-                        for action_id, value in row["action_values"].items()
-                    },
-                    is_safe=bool(result["is_safe"]),
-                    flag_reason=result["flag_reason"],
-                    safety_baseline=result["safety_baseline"],
-                    created_at=row["recommendation_created_at"],
+                recommendation_row = (
+                    analysis_repository.fetch_recommendation_for_clinician(
+                        cur, int(row["recommendation_id"]), clinician_id
+                    )
                 )
+                if recommendation_row is not None:
+                    previous = repository.fetch_previous_recommendation_levels(
+                        cur,
+                        patient_id,
+                        recommendation_row["state_timestamp"],
+                    )
+                    recommendation = analysis_service.recommendation_out(
+                        cur, recommendation_row, previous
+                    )
 
     return PatientDetailResponse(
         patient=_patient_out(row),

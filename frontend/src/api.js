@@ -177,3 +177,39 @@ export function createRecommendation(stateId, token) {
     token,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Persisted assessment, simulation and offline evaluation
+// ---------------------------------------------------------------------------
+export function getRecommendation(recommendationId, token) {
+  return request(`/recommendations/${recommendationId}`, { token });
+}
+
+export function getAssessment(recommendationId, token) {
+  return request(`/recommendations/${recommendationId}/assessment`, { token });
+}
+
+export function createSimulation(stateId, steps, token) {
+  return request("/simulations", {
+    method: "POST",
+    body: { state_id: stateId, steps },
+    token,
+  });
+}
+
+export function getLatestSimulation(stateId, token) {
+  return request(`/simulations?state_id=${encodeURIComponent(stateId)}`, {
+    token,
+  });
+}
+
+export function getSimulation(simulationId, token) {
+  return request(`/simulations/${simulationId}`, { token });
+}
+
+export function getEvaluations(token, modelVersion) {
+  const query = modelVersion
+    ? `?model_version=${encodeURIComponent(modelVersion)}`
+    : "";
+  return request(`/evaluations${query}`, { token });
+}

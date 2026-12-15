@@ -21,7 +21,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 
-from .db import load_env
+from . import sessions
+from .db import get_connection, load_env
 
 logger = logging.getLogger("curasense.auth")
 
@@ -87,8 +88,15 @@ def jwt_secret() -> str:
     return _secret
 
 
-def create_access_token(clinician: dict) -> tuple[str, int]:
-    """Return (token, expires_in_seconds) for a clinician row."""
+def create_access_token(
+    clinician: dict, session_id: str | None = None
+) -> tuple[str, int]:
+    """Return (token, expires_in_seconds) for a clinician row.
+
+    ``session_id`` is the server-side session created at login. It is placed in
+    the ``sid`` claim so ``current_clinician`` can check revocation and idle
+    expiry on every request (FR-48, NFR-24).
+    """
     ttl_minutes = token_ttl_minutes()
     issued = datetime.now(timezone.utc)
     payload = {
@@ -98,6 +106,8 @@ def create_access_token(clinician: dict) -> tuple[str, int]:
         "iat": int(issued.timestamp()),
         "exp": int((issued + timedelta(minutes=ttl_minutes)).timestamp()),
     }
+    if session_id:
+        payload["sid"] = session_id
     token = jwt.encode(payload, jwt_secret(), algorithm=JWT_ALGORITHM)
     return token, ttl_minutes * 60
 
@@ -158,11 +168,31 @@ def decode_password_reset_token(token: str) -> int:
 def current_clinician(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> dict:
-    """FastAPI dependency: the verified JWT claims, or 401."""
+    """FastAPI dependency: verified JWT claims plus an active server session.
+
+    The token signature is checked first, then the session row. A token whose
+    session was revoked on logout or expired through inactivity is rejected even
+    though its signature and ``exp`` are still valid (FR-48, NFR-24).
+    """
     if credentials is None or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return decode_token(credentials.credentials)
+    claims = decode_token(credentials.credentials)
+
+    try:
+        clinician_id = int(claims["sub"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid session token",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            sessions.verify_and_touch(cur, claims.get("sid"), clinician_id)
+
+    return claims

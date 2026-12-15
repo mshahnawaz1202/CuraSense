@@ -3,7 +3,7 @@
   "functions": {
     "backend/app/main.py": {
       "maxDuration": 30,
-      "includeFiles": "ML/artifacts/models/**",
+      "includeFiles": "{ML/artifacts/models/**,ML/artifacts/analysis/**}",
       "excludeFiles": "{frontend/**,ML/venv/**,ML/models/**,ML/figures/**,backend/venv/**,data/**,docs/**,deploy/**,.git/**}"
     }
   }

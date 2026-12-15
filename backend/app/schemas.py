@@ -33,16 +33,22 @@ class PatientContext(BaseModel):
 
 
 class PatientStateIn(BaseModel):
-    """POST /patient-states request body (docs/5. API.md §4.1)."""
+    """POST /patient-states request body (docs/5. API.md §4.1).
+
+    A measurement may be omitted when it was not recorded. The API applies the
+    training rule (forward-fill from the patient's previous state, otherwise the
+    training median) and records which values were imputed, so the missing-value
+    policy is explicit rather than silent (FR-04, NFR-04).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     patient_id: int = Field(ge=1, le=2_147_483_647)
-    map_value: float = Field(ge=20.0, le=200.0, description="Mean arterial pressure, mmHg")
-    heart_rate: float = Field(ge=20.0, le=250.0, description="Beats per minute")
-    lactate: float = Field(ge=0.1, le=30.0, description="mmol/L")
-    urine_output: float = Field(ge=0.0, le=2000.0, description="mL/hour")
-    creatinine: float = Field(ge=0.1, le=25.0, description="mg/dL")
+    map_value: float | None = Field(default=None, ge=20.0, le=200.0, description="Mean arterial pressure, mmHg")
+    heart_rate: float | None = Field(default=None, ge=20.0, le=250.0, description="Beats per minute")
+    lactate: float | None = Field(default=None, ge=0.1, le=30.0, description="mmol/L")
+    urine_output: float | None = Field(default=None, ge=0.0, le=2000.0, description="mL/hour")
+    creatinine: float | None = Field(default=None, ge=0.1, le=25.0, description="mg/dL")
     timestamp: datetime
     additional_features: PatientContext | None = Field(
         default=None,
@@ -56,6 +62,13 @@ class PatientStateIn(BaseModel):
             raise ValueError(
                 "must include a timezone offset, e.g. 2026-02-10T09:00:00Z"
             )
+        return value
+
+    @field_validator("map_value", "heart_rate", "lactate", "urine_output", "creatinine")
+    @classmethod
+    def _not_nan(cls, value: float | None) -> float | None:
+        if value is not None and value != value:  # NaN
+            raise ValueError("must be a number")
         return value
 
 
@@ -72,8 +85,106 @@ class RecommendationRequest(BaseModel):
     state_id: int = Field(ge=1)
 
 
+class SafetyAssessmentOut(BaseModel):
+    """Stored safety assessment (FR-13–FR-15)."""
+
+    recommendation_id: int
+    status: Literal["safe", "flagged", "unavailable"]
+    is_safe: bool
+    rule_version: str
+    baseline_source: Literal["previous_recommendation", "none"]
+    baseline_iv_fluid_level: int | None = None
+    baseline_vasopressor_level: int | None = None
+    max_level_jump: int
+    candidate_action_id: int
+    selected_action_id: int
+    decision: Literal["kept", "replaced", "no_baseline"]
+    flag_reason: str | None = None
+    created_at: datetime
+
+
+class UncertaintyOut(BaseModel):
+    """Confidence and out-of-distribution result (FR-16–FR-18)."""
+
+    recommendation_id: int
+    confidence_score: float = Field(ge=0.0, le=1.0)
+    confidence_method: str
+    confidence_scale: float | None = None
+    q_margin: float | None = None
+    is_ood: bool
+    ood_score: float
+    ood_threshold: float
+    reference_version: str
+    missing_features: list[str] = Field(default_factory=list)
+    imputed_features: list[str] = Field(default_factory=list)
+    details: dict = Field(default_factory=dict)
+    created_at: datetime
+
+
+class FeatureContribution(BaseModel):
+    feature: str
+    label: str
+    unit: str | None = None
+    value: float
+    contribution: float
+
+
+class ExplanationOut(BaseModel):
+    """Signed grouped-SHAP explanation for the selected action (FR-19–FR-20)."""
+
+    recommendation_id: int
+    explained_action_id: int
+    method: str
+    background_version: str
+    base_value: float
+    model_output: float
+    temporal_aggregation: str
+    checksum_error: float
+    contributions: list[FeatureContribution]
+    created_at: datetime
+
+
+class AlternativeOut(BaseModel):
+    rank: int
+    action_id: int
+    action_label: str
+    iv_fluid_level: int
+    vasopressor_level: int
+    q_value: float
+    is_selected: bool
+
+
+class CounterfactualOut(BaseModel):
+    """Ranked model-based alternatives (FR-21–FR-22)."""
+
+    recommendation_id: int
+    selected_action_id: int
+    candidate_action_id: int
+    model_based: bool = True
+    interpretation_limit: str = (
+        "Model-based policy values, not causal estimates of individual outcome."
+    )
+    alternatives: list[AlternativeOut]
+    created_at: datetime
+
+
+class AssessmentOut(BaseModel):
+    """All linked results for one recommendation (FR-31)."""
+
+    recommendation_id: int
+    state_id: int
+    model_version: str
+    status: Literal["pending", "complete", "partial", "failed", "legacy"]
+    error: str | None = None
+    safety: SafetyAssessmentOut | None = None
+    uncertainty: UncertaintyOut | None = None
+    explanation: ExplanationOut | None = None
+    counterfactual: CounterfactualOut | None = None
+
+
 class RecommendationOut(BaseModel):
     recommendation_id: int
+    state_id: int | None = None
     iv_fluid_level: int = Field(ge=0, le=4)
     vasopressor_level: int = Field(ge=0, le=4)
     action_label: str
@@ -82,6 +193,25 @@ class RecommendationOut(BaseModel):
     flag_reason: str | None = None
     safety_baseline: Literal["previous_recommendation", "none"]
     created_at: datetime
+
+    # 100% milestone additions (all optional so older rows still serialize).
+    model_version: str | None = None
+    assessment_status: Literal["pending", "complete", "partial", "failed", "legacy"] = "legacy"
+    safety_status: Literal["safe", "flagged", "unavailable"] | None = None
+    candidate_action_id: int | None = None
+    candidate_action_label: str | None = None
+    was_replaced: bool = False
+    selection_reason: str | None = None
+    confidence_score: float | None = None
+    confidence_method: str | None = None
+    is_ood: bool | None = None
+    ood_score: float | None = None
+    ood_threshold: float | None = None
+    reference_version: str | None = None
+    missing_features: list[str] = Field(default_factory=list)
+    imputed_features: list[str] = Field(default_factory=list)
+    alternatives: list[AlternativeOut] = Field(default_factory=list)
+    assessment: AssessmentOut | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -412,6 +542,12 @@ class RecommendationSummary(BaseModel):
     safety_baseline: Literal["previous_recommendation", "none"]
     created_at: datetime
 
+    # 100% milestone additions (optional for older rows).
+    model_version: str | None = None
+    assessment_status: str = "legacy"
+    confidence_score: float | None = None
+    is_ood: bool | None = None
+
 
 class PatientListItem(BaseModel):
     patient: PatientOut
@@ -428,3 +564,62 @@ class PatientDetailResponse(BaseModel):
     latest_state: StateOut | None = None
     latest_recommendation: RecommendationOut | None = None
     history: list[StateOut]
+
+# ---------------------------------------------------------------------------
+# Simulation (FR-23–FR-27)
+# ---------------------------------------------------------------------------
+class SimulationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state_id: int = Field(ge=1)
+    steps: int = Field(ge=1, le=12, description="Hourly steps to simulate (1-12).")
+
+
+class SimulationStepOut(BaseModel):
+    step_number: int
+    map_value: float
+    heart_rate: float
+    lactate: float
+    urine_output: float
+    creatinine: float
+    action_id: int
+    action_label: str
+    iv_fluid_level: int
+    vasopressor_level: int
+    candidate_action_id: int | None = None
+    selection_reason: str | None = None
+    safety_status: Literal["safe", "flagged", "unavailable"]
+    safety_reason: str | None = None
+    confidence_score: float = Field(ge=0.0, le=1.0)
+    is_ood: bool
+
+
+class SimulationOut(BaseModel):
+    simulation_id: int
+    state_id: int
+    steps_requested: int
+    model_version: str
+    transition_version: str
+    status: Literal["complete", "failed"]
+    error: str | None = None
+    created_at: datetime
+    model_based: bool = True
+    interpretation_limit: str = (
+        "Model-based simulation, not a clinical prediction of this patient's course."
+    )
+    steps: list[SimulationStepOut] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Offline evaluation metrics (FR-41–FR-42, NFR-12)
+# ---------------------------------------------------------------------------
+class EvaluationOut(BaseModel):
+    evaluation_id: int
+    model_version: str
+    split_id: str
+    evaluator_version: str
+    status: Literal["complete", "insufficient_support", "failed"]
+    config: dict
+    metrics: dict
+    limitations: str | None = None
+    created_at: datetime

@@ -3,22 +3,23 @@ import { ArrowLeft, ArrowRight, CircleCheck, GitCompare } from "lucide-react";
 import RequireStep from "../../wizard/RequireStep";
 import WizardLayout from "../../wizard/WizardLayout";
 import { useWizard } from "../../wizard/WizardContext";
-import { rankedActions } from "../../recommendation";
+import { alternativeRows } from "../../recommendation";
 
 function CounterfactualBody() {
   const navigate = useNavigate();
   const { recommendation, completeStep } = useWizard();
-  const actions = rankedActions(recommendation.action_values).map(
-    (action, index) => ({ ...action, rank: index + 1 }),
-  );
+  const actions = alternativeRows(recommendation);
 
-  const recommendedAction =
+  const selected =
+    actions.find((action) => action.isSelected) ??
     actions.find((action) => action.label === recommendation.action_label) ??
     actions[0] ??
     null;
-  const otherActions = recommendedAction
-    ? actions.filter((action) => action.id !== recommendedAction.id)
+  const otherActions = selected
+    ? actions.filter((action) => action.id !== selected.id)
     : actions;
+  const candidateLabel =
+    recommendation.candidate_action_label ?? recommendation.action_label;
 
   function handleNext() {
     completeStep(4);
@@ -29,7 +30,7 @@ function CounterfactualBody() {
     <WizardLayout
       icon={GitCompare}
       title="Counterfactual"
-      subtitle="How every candidate action in the policy's fixed action space is valued for this state."
+      subtitle="Compare alternative treatment options for this patient."
       actionsTop={
         <>
           <button
@@ -46,60 +47,74 @@ function CounterfactualBody() {
               className="btn btn-primary"
               onClick={handleNext}
             >
-              Next: View Explanation (SHAP)
+              Next: Explanation
               <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
         </>
       }
     >
-      <section className="card">
+      <section className="card card--soft">
         <div className="card-head">
           <div>
             <h2 className="card-title">Alternative Actions</h2>
             <p className="card-subtitle">
-              All 25 IV-fluid / vasopressor combinations, sorted by estimated
-              policy value.
+              All {actions.length || 25} fluid and vasopressor combinations,
+              ordered by estimated policy value.
             </p>
           </div>
           <span className="badge badge--neutral">{actions.length} actions</span>
         </div>
 
-        {recommendedAction && (
-          <section className="recommend-card" aria-label="Recommended action">
+        {selected && (
+          <section className="recommend-card" aria-label="Selected action">
             <div className="recommend-main">
               <span className="recommend-check" aria-hidden="true">
                 <CircleCheck size={19} />
               </span>
               <div className="recommend-copy">
-                <span className="recommend-eyebrow">Recommended</span>
-                <span className="recommend-action">
-                  {recommendedAction.label}
+                <span className="recommend-eyebrow">
+                  {recommendation.was_replaced
+                    ? "Selected (after safety rule)"
+                    : "Selected"}
                 </span>
+                <span className="recommend-action">{selected.label}</span>
               </div>
             </div>
 
             <div className="recommend-metric">
               <span className="dose-label">IV fluid</span>
-              <span className="recommend-metric-value">
-                Level {recommendedAction.iv}
+              <span className="level-pill level-pill--iv">
+                Level {selected.iv}
               </span>
             </div>
 
             <div className="recommend-metric">
               <span className="dose-label">Vasopressor</span>
-              <span className="recommend-metric-value">
-                Level {recommendedAction.vaso}
+              <span className="level-pill level-pill--vaso">
+                Level {selected.vaso}
               </span>
             </div>
 
             <div className="recommend-value">
               <span className="dose-label">Policy value</span>
-              <span className="recommend-value-number">
-                {recommendedAction.value.toFixed(4)}
+              <span
+                className={`recommend-value-number${
+                  selected.value < 0 ? " recommend-value-number--negative" : ""
+                }`}
+              >
+                {selected.value.toFixed(4)}
               </span>
             </div>
           </section>
+        )}
+
+        {recommendation.was_replaced && (
+          <p className="inline-note">
+            The policy candidate was {candidateLabel}.{" "}
+            {recommendation.selection_reason ??
+              "It exceeded the level-jump limit, so the next safe action was selected."}
+          </p>
         )}
 
         <div className="ranked-list" role="list">
@@ -115,18 +130,32 @@ function CounterfactualBody() {
             <div key={action.id} className="ranked-row" role="listitem">
               <span className="rank-index">{action.rank}</span>
               <span className="cell-strong">{action.label}</span>
-              <span className="rank-dose">{action.iv}</span>
-              <span className="rank-dose">{action.vaso}</span>
-              <span
-                className={`rank-value${
-                  action.value < 0 ? " rank-value--negative" : ""
-                }`}
-              >
-                {action.value.toFixed(4)}
+              <span className="rank-dose">
+                <span className="level-pill level-pill--iv">{action.iv}</span>
+              </span>
+              <span className="rank-dose">
+                <span className="level-pill level-pill--vaso">{action.vaso}</span>
+              </span>
+              <span className="rank-value">
+                <span
+                  className={`rank-value-pill ${
+                    action.value < 0
+                      ? "rank-value-pill--negative"
+                      : "rank-value-pill--positive"
+                  }`}
+                >
+                  {action.value.toFixed(4)}
+                </span>
               </span>
             </div>
           ))}
         </div>
+
+        <p className="card-subtitle">
+          These are model-based policy values for each action, not causal
+          estimates of this patient&apos;s individual outcome. The ranked list is
+          stored with the recommendation and is reproduced exactly on reload.
+        </p>
       </section>
     </WizardLayout>
   );

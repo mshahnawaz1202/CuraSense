@@ -14,6 +14,12 @@ frontend.
 > uncertainty/OOD detection, explanations, counterfactual analysis, simulation,
 > and full policy evaluation are not implemented in this milestone.
 
+## Documentation
+
+- **`docs/` explains the 40% milestone.** Use it to understand the original scope, architecture, setup and workflows delivered for the first milestone. [40% milestone overview](docs/7.%20README.md)
+- **`docs_complete/` guides implementation of the remaining 60%.** Its 16 Markdown guides mirror the topics in `docs/` and identify what already exists, what is partially implemented and what still needs to be built. [Completion guide](docs_complete/7.%20README.md)
+- **`docs_100/` is the manual checklist for final acceptance.** Use it to verify 48 functional requirements, 24 non-functional requirements and 11 use cases against the project SRS. Record evidence for each pass and review open, failed or blocked checks to see what remains before sign-off. [Verification guide](docs_100/README.md) and [Release record](docs_100/release.md)
+
 ## Live deployment
 
 | Piece | URL | Status |
@@ -26,7 +32,7 @@ frontend.
 
 ### Scan to open
 
-[![QR code for the live CuraSense app](docs/curasense-qr.png)](https://cura-sense-topaz.vercel.app)
+[![QR code for the live CuraSense app](QR_Code.jpeg)](https://cura-sense-topaz.vercel.app)
 
 Both run on free tiers: React/Vite on Vercel, FastAPI + NumPy inference on
 Vercel Python Functions, PostgreSQL on Neon. No credit card is required.
@@ -555,12 +561,6 @@ when it finishes. Use `--keep` only when intentionally inspecting test data.
   and that `VITE_API_BASE_URL` is correct.
 - **MIMIC files not found**: set `MIMIC_DATA_PATH` to the directory containing
   the `hosp` and `icu` folders. Keep files compressed as `.csv.gz`.
-
-## Documentation
-
-See the documents in `docs/` for the product requirements, architecture,
-database design, API contracts, setup details, authentication/security,
-testing, debugging, and feature-development plans.
 
 ## Contributors
 
