@@ -1,3 +1,172 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:5fa0e64c04e526ef1c5aad25c4cce1dee28a69ad47912e34d41d170ef0a06349
-size 5375
+{
+  "model_version": "v0.1.0",
+  "split_id": "test_subject_split_seed42",
+  "evaluator_version": "offline_policy_eval_v1",
+  "status": "insufficient_support",
+  "config": {
+    "seed": 42,
+    "split_strategy": "70/15/15 patient-level, no patient overlap",
+    "test_rows": 60000,
+    "window_hours": 12,
+    "primary_epsilon": 0.1,
+    "behaviour_model": "multinomial_logistic_regression",
+    "behaviour_train_rows": 150000,
+    "ood_reference_version": "ood_max_abs_z_v1",
+    "reward": {
+      "map_weight": 0.02,
+      "map_clip": 0.5,
+      "lactate_weight": 0.3,
+      "lactate_clip": 1.0,
+      "creatinine_weight": 1.0,
+      "creatinine_clip": 1.0,
+      "urine_target": 30.0,
+      "urine_bonus": 0.1,
+      "urine_penalty": -0.1,
+      "vasopressor_penalty": 0.02,
+      "fluid_penalty": 0.005
+    },
+    "minimum_ess_fraction": 0.05,
+    "minimum_coverage": 0.5
+  },
+  "metrics": {
+    "wis": {
+      "epsilon": 0.1,
+      "value": -0.000609,
+      "ess": 310.42,
+      "ess_fraction": 0.005174,
+      "max_weight": 2680.7751,
+      "coverage": 0.995333,
+      "supported": false,
+      "n": 60000
+    },
+    "wis_runs": [
+      {
+        "epsilon": 0.0,
+        "value": 0.0244,
+        "ess": 827.87,
+        "ess_fraction": 0.013798,
+        "max_weight": 2219.5669,
+        "coverage": 0.995333,
+        "supported": false,
+        "n": 60000
+      },
+      {
+        "epsilon": 0.05,
+        "value": 0.011007,
+        "ess": 604.01,
+        "ess_fraction": 0.010067,
+        "max_weight": 2113.0276,
+        "coverage": 0.995333,
+        "supported": false,
+        "n": 60000
+      },
+      {
+        "epsilon": 0.1,
+        "value": -0.000609,
+        "ess": 310.42,
+        "ess_fraction": 0.005174,
+        "max_weight": 2680.7751,
+        "coverage": 0.995333,
+        "supported": false,
+        "n": 60000
+      },
+      {
+        "epsilon": 0.2,
+        "value": -0.019761,
+        "ess": 122.08,
+        "ess_fraction": 0.002035,
+        "max_weight": 5361.5503,
+        "coverage": 0.995333,
+        "supported": false,
+        "n": 60000
+      }
+    ],
+    "deterministic_match": {
+      "agreement_rate": 0.398517,
+      "n": 60000,
+      "mean_reward_on_match": 0.034878,
+      "mean_reward_on_mismatch": -0.016315,
+      "note": "Observed-action agreement is a descriptive behaviour-cloning check, not an unbiased policy value. The terminal survival term is absent from the trajectory file, so rewards are dense only."
+    },
+    "safety": {
+      "max_level_jump": 2,
+      "baseline": "observed action in the same test row",
+      "flagged_fraction": 0.086917,
+      "replaced_fraction": 0.086917,
+      "n": 60000,
+      "note": "Level-jump discontinuity check applied to the greedy action."
+    },
+    "robustness": {
+      "noise_sigma_fraction": 0.05,
+      "action_stability_noise": 0.979733,
+      "action_stability_feature_dropped": {
+        "map_value": 0.877167,
+        "heart_rate": 0.933067,
+        "lactate": 0.918833,
+        "urine_output": 0.564767,
+        "creatinine": 0.954417
+      },
+      "n": 60000,
+      "note": "Stability is descriptive; it does not validate clinical safety."
+    },
+    "shift": {
+      "threshold": 4.537016,
+      "ood_fraction": 0.052633,
+      "mean_reward_in_distribution": 0.004967,
+      "mean_reward_ood": -0.011759,
+      "agreement_in_distribution": 0.40076,
+      "agreement_ood": 0.358138,
+      "n_ood": 3158
+    },
+    "ablations": {
+      "epsilon_sweep": [
+        {
+          "epsilon": 0.0,
+          "ess_fraction": 0.013798,
+          "value": 0.0244
+        },
+        {
+          "epsilon": 0.05,
+          "ess_fraction": 0.010067,
+          "value": 0.011007
+        },
+        {
+          "epsilon": 0.1,
+          "ess_fraction": 0.005174,
+          "value": -0.000609
+        },
+        {
+          "epsilon": 0.2,
+          "ess_fraction": 0.002035,
+          "value": -0.019761
+        }
+      ],
+      "safety_filter": {
+        "flagged_fraction": 0.086917,
+        "replaced_fraction": 0.086917,
+        "value_without_filter": -0.000609
+      },
+      "confidence_penalty": {
+        "note": "OOD confidence multiplier is applied at serving time only; it does not change the action."
+      }
+    },
+    "q_summary": {
+      "mean_max_q": 1.711989,
+      "mean_q_margin": 0.063312,
+      "greedy_action_share": {
+        "0": 0.3908,
+        "5": 0.549967,
+        "6": 0.016467,
+        "7": 0.000183,
+        "8": 0.033233,
+        "9": 0.00475,
+        "14": 8.3e-05,
+        "15": 0.00025,
+        "16": 0.000217,
+        "21": 0.0008,
+        "24": 0.00325
+      }
+    }
+  },
+  "limitations": "Offline, model-based evaluation on the held-out test subjects. The behaviour model is a multinomial logistic fit on current features; it cannot fully capture the logging policy, so importance weights are approximate and the WIS estimate is reported with its effective sample size. Rewards are dense only: the trajectory file has no survival label at the terminal hour. No causal or clinical-utility claim is made. The primary WIS estimate did not meet the minimum effective sample size and behaviour-policy coverage, so it is reported as insufficient support rather than a point estimate."
+}

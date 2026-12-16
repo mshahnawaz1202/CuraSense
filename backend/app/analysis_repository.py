@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from psycopg2.extras import execute_values
+
 
 # ---------------------------------------------------------------------------
 # Ownership-aware recommendation lookup
@@ -273,25 +275,34 @@ def fetch_explanation(cur, recommendation_id: int) -> dict[str, Any] | None:
 def insert_alternatives(
     cur, recommendation_id: int, alternatives: list[dict[str, Any]]
 ) -> None:
-    for item in alternatives:
-        cur.execute(
-            """
-            INSERT INTO recommendation_alternative (
-                recommendation_id, rank, action_id, iv_fluid_level,
-                vasopressor_level, q_value, is_selected
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (recommendation_id, action_id) DO NOTHING
-            """,
-            (
-                recommendation_id,
-                int(item["rank"]),
-                int(item["action_id"]),
-                int(item["iv_fluid_level"]),
-                int(item["vasopressor_level"]),
-                float(item["q_value"]),
-                bool(item["is_selected"]),
-            ),
+    if not alternatives:
+        return
+    # One multi-row statement instead of 25 single inserts: the database is
+    # remote, so each statement costs a full network round-trip.
+    rows = [
+        (
+            recommendation_id,
+            int(item["rank"]),
+            int(item["action_id"]),
+            int(item["iv_fluid_level"]),
+            int(item["vasopressor_level"]),
+            float(item["q_value"]),
+            bool(item["is_selected"]),
         )
+        for item in alternatives
+    ]
+    execute_values(
+        cur,
+        """
+        INSERT INTO recommendation_alternative (
+            recommendation_id, rank, action_id, iv_fluid_level,
+            vasopressor_level, q_value, is_selected
+        ) VALUES %s
+        ON CONFLICT (recommendation_id, action_id) DO NOTHING
+        """,
+        rows,
+        page_size=len(rows),
+    )
 
 
 def fetch_alternatives(cur, recommendation_id: int) -> list[dict[str, Any]]:
@@ -502,17 +513,8 @@ def insert_simulation(
         (state_id, steps_requested, model_version, transition_version, status, error),
     )
     simulation_id = int(cur.fetchone()[0])
-    for step in steps:
-        cur.execute(
-            """
-            INSERT INTO simulation_step (
-                simulation_id, step_number, map_value, heart_rate, lactate,
-                urine_output, creatinine, action_id, iv_fluid_level,
-                vasopressor_level, candidate_action_id, selection_reason,
-                safety_status, safety_reason, confidence_score, ood_flag
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (simulation_id, step_number) DO NOTHING
-            """,
+    if steps:
+        rows = [
             (
                 simulation_id,
                 int(step["step_number"]),
@@ -530,7 +532,22 @@ def insert_simulation(
                 step.get("safety_reason"),
                 float(step["confidence_score"]),
                 bool(step["is_ood"]),
-            ),
+            )
+            for step in steps
+        ]
+        execute_values(
+            cur,
+            """
+            INSERT INTO simulation_step (
+                simulation_id, step_number, map_value, heart_rate, lactate,
+                urine_output, creatinine, action_id, iv_fluid_level,
+                vasopressor_level, candidate_action_id, selection_reason,
+                safety_status, safety_reason, confidence_score, ood_flag
+            ) VALUES %s
+            ON CONFLICT (simulation_id, step_number) DO NOTHING
+            """,
+            rows,
+            page_size=len(rows),
         )
     return simulation_id
 

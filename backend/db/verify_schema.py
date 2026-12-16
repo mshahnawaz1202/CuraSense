@@ -3,13 +3,13 @@
 Phase 7 Definition-of-Done check for the CuraSense core schema.
 
 Verifies, against the live PostgreSQL database:
-  1. exactly the expected tables exist in `public` (4 core + clinicians, no extras);
-  2. every table has the columns and types required by docs/4. DATABASE.md,
-     all NOT NULL;
-  3. the three relationships exist as foreign keys;
+  1. exactly the expected tables exist in `public` (5 core + 9 linked, no extras);
+  2. every table has the columns and types required by the migration chain, all
+     NOT NULL except the documented optional columns;
+  3. the core and linked relationships exist as foreign keys;
   4. treatment_action_record holds the canonical 25 actions (action_id 0..24,
      action_id = iv_fluid_level * 5 + vasopressor_level);
-  5. a manual insert / read round-trip succeeds for all four tables, across two
+  5. a manual insert / read round-trip succeeds for the core tables, across two
      separate connections (so the commit path is exercised, not just a session);
   6. the CHECK / UNIQUE / FK guards actually reject bad rows.
 
@@ -54,22 +54,88 @@ EXPECTED_TABLES = [
     "treatment_recommendation_record",
 ]
 
-# Columns that are intentionally nullable (docs: full_name is optional).
-NULLABLE_COLUMNS = {"clinicians.full_name"}
+# Columns that are intentionally nullable (optional data, OTP state, legacy
+# rows that predate the linked assessment tables).
+NULLABLE_COLUMNS = {
+    "clinician_session.revoked_at",
+    "clinicians.email_otp_expires_at",
+    "clinicians.email_otp_hash",
+    "clinicians.email_otp_sent_at",
+    "clinicians.full_name",
+    "clinicians.password_reset_otp_expires_at",
+    "clinicians.password_reset_otp_hash",
+    "clinicians.password_reset_otp_sent_at",
+    "clinicians.pending_email",
+    "clinicians.pending_full_name",
+    "clinicians.reset_attempt_date",
+    "model_evaluation_run.limitations",
+    "patient.full_name",
+    "recommendation_assessment.alternatives_status",
+    "recommendation_assessment.error",
+    "recommendation_assessment.explanation_status",
+    "recommendation_assessment.safety_status",
+    "recommendation_assessment.uncertainty_status",
+    "recommendation_safety.baseline_iv_fluid_level",
+    "recommendation_safety.baseline_vasopressor_level",
+    "recommendation_safety.flag_reason",
+    "recommendation_uncertainty.confidence_scale",
+    "recommendation_uncertainty.q_margin",
+    "simulation_run.error",
+    "simulation_step.candidate_action_id",
+    "simulation_step.safety_reason",
+    "simulation_step.selection_reason",
+    "treatment_recommendation_record.candidate_action_id",
+    "treatment_recommendation_record.model_version",
+    "treatment_recommendation_record.selection_reason",
+}
 
 # Column order matters: it is compared against ordinal_position.
 EXPECTED_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "clinician_session": [
+        ("session_id", "uuid"),
+        ("clinician_id", "bigint"),
+        ("created_at", "timestamp with time zone"),
+        ("last_activity_at", "timestamp with time zone"),
+        ("expires_at", "timestamp with time zone"),
+        ("revoked_at", "timestamp with time zone"),
+    ],
     "clinicians": [
         ("clinician_id", "integer"),
         ("email", "character varying"),
         ("password_hash", "character varying"),
         ("full_name", "character varying"),
         ("created_at", "timestamp without time zone"),
+        ("failed_reset_attempts", "integer"),
+        ("reset_attempt_date", "date"),
+        ("pending_email", "text"),
+        ("pending_full_name", "text"),
+        ("email_otp_hash", "text"),
+        ("email_otp_expires_at", "timestamp with time zone"),
+        ("email_otp_attempts", "integer"),
+        ("email_otp_sent_at", "timestamp with time zone"),
+        ("password_reset_otp_hash", "text"),
+        ("password_reset_otp_expires_at", "timestamp with time zone"),
+        ("password_reset_otp_attempts", "integer"),
+        ("password_reset_otp_sent_at", "timestamp with time zone"),
+    ],
+    "model_evaluation_run": [
+        ("evaluation_id", "bigint"),
+        ("model_version", "text"),
+        ("split_id", "text"),
+        ("evaluator_version", "text"),
+        ("status", "text"),
+        ("config", "jsonb"),
+        ("metrics", "jsonb"),
+        ("limitations", "text"),
+        ("created_at", "timestamp with time zone"),
     ],
     "patient": [
         ("patient_id", "bigint"),
         ("source_id", "text"),
         ("created_at", "timestamp with time zone"),
+        ("full_name", "text"),
+        ("status", "text"),
+        ("clinician_id", "integer"),
     ],
     "patient_state_record": [
         ("state_id", "bigint"),
@@ -81,6 +147,104 @@ EXPECTED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("urine_output", "double precision"),
         ("creatinine", "double precision"),
         ("additional_features", "jsonb"),
+        ("created_at", "timestamp with time zone"),
+        ("observed_features", "jsonb"),
+    ],
+    "recommendation_alternative": [
+        ("recommendation_id", "bigint"),
+        ("rank", "smallint"),
+        ("action_id", "integer"),
+        ("iv_fluid_level", "smallint"),
+        ("vasopressor_level", "smallint"),
+        ("q_value", "double precision"),
+        ("is_selected", "boolean"),
+        ("created_at", "timestamp with time zone"),
+    ],
+    "recommendation_assessment": [
+        ("recommendation_id", "bigint"),
+        ("state_id", "bigint"),
+        ("model_version", "text"),
+        ("status", "text"),
+        ("safety_status", "text"),
+        ("uncertainty_status", "text"),
+        ("explanation_status", "text"),
+        ("alternatives_status", "text"),
+        ("error", "text"),
+        ("created_at", "timestamp with time zone"),
+        ("updated_at", "timestamp with time zone"),
+    ],
+    "recommendation_explanation": [
+        ("recommendation_id", "bigint"),
+        ("explained_action_id", "integer"),
+        ("method", "text"),
+        ("background_version", "text"),
+        ("feature_names", "ARRAY"),
+        ("feature_values", "ARRAY"),
+        ("contributions", "ARRAY"),
+        ("base_value", "double precision"),
+        ("model_output", "double precision"),
+        ("temporal_aggregation", "text"),
+        ("checksum_error", "double precision"),
+        ("details", "jsonb"),
+        ("created_at", "timestamp with time zone"),
+    ],
+    "recommendation_safety": [
+        ("recommendation_id", "bigint"),
+        ("status", "text"),
+        ("is_safe", "boolean"),
+        ("rule_version", "text"),
+        ("baseline_source", "text"),
+        ("baseline_iv_fluid_level", "smallint"),
+        ("baseline_vasopressor_level", "smallint"),
+        ("max_level_jump", "smallint"),
+        ("candidate_action_id", "integer"),
+        ("selected_action_id", "integer"),
+        ("decision", "text"),
+        ("flag_reason", "text"),
+        ("created_at", "timestamp with time zone"),
+    ],
+    "recommendation_uncertainty": [
+        ("recommendation_id", "bigint"),
+        ("confidence_score", "double precision"),
+        ("confidence_method", "text"),
+        ("confidence_scale", "double precision"),
+        ("q_margin", "double precision"),
+        ("ood_flag", "boolean"),
+        ("ood_score", "double precision"),
+        ("ood_threshold", "double precision"),
+        ("reference_version", "text"),
+        ("missing_features", "ARRAY"),
+        ("imputed_features", "ARRAY"),
+        ("details", "jsonb"),
+        ("created_at", "timestamp with time zone"),
+    ],
+    "simulation_run": [
+        ("simulation_id", "bigint"),
+        ("state_id", "bigint"),
+        ("steps_requested", "smallint"),
+        ("model_version", "text"),
+        ("transition_version", "text"),
+        ("status", "text"),
+        ("error", "text"),
+        ("created_at", "timestamp with time zone"),
+    ],
+    "simulation_step": [
+        ("simulation_id", "bigint"),
+        ("step_number", "smallint"),
+        ("map_value", "double precision"),
+        ("heart_rate", "double precision"),
+        ("lactate", "double precision"),
+        ("urine_output", "double precision"),
+        ("creatinine", "double precision"),
+        ("action_id", "integer"),
+        ("iv_fluid_level", "smallint"),
+        ("vasopressor_level", "smallint"),
+        ("candidate_action_id", "integer"),
+        ("selection_reason", "text"),
+        ("safety_status", "text"),
+        ("safety_reason", "text"),
+        ("confidence_score", "double precision"),
+        ("ood_flag", "boolean"),
         ("created_at", "timestamp with time zone"),
     ],
     "treatment_action_record": [
@@ -95,6 +259,10 @@ EXPECTED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("recommended_action_id", "integer"),
         ("action_values", "jsonb"),
         ("created_at", "timestamp with time zone"),
+        ("model_version", "text"),
+        ("candidate_action_id", "integer"),
+        ("selection_reason", "text"),
+        ("assessment_status", "text"),
     ],
 }
 
@@ -103,6 +271,14 @@ EXPECTED_FOREIGN_KEYS = [
     ("patient_state_record", "REFERENCES patient(patient_id)"),
     ("treatment_recommendation_record", "REFERENCES patient_state_record(state_id)"),
     ("treatment_recommendation_record", "REFERENCES treatment_action_record(action_id)"),
+    ("clinician_session", "REFERENCES clinicians(clinician_id)"),
+    ("recommendation_safety", "REFERENCES treatment_recommendation_record(recommendation_id)"),
+    ("recommendation_uncertainty", "REFERENCES treatment_recommendation_record(recommendation_id)"),
+    ("recommendation_explanation", "REFERENCES treatment_recommendation_record(recommendation_id)"),
+    ("recommendation_alternative", "REFERENCES treatment_recommendation_record(recommendation_id)"),
+    ("recommendation_assessment", "REFERENCES treatment_recommendation_record(recommendation_id)"),
+    ("simulation_run", "REFERENCES patient_state_record(state_id)"),
+    ("simulation_step", "REFERENCES simulation_run(simulation_id)"),
 ]
 
 
@@ -112,7 +288,7 @@ _TALLY = {"passed": 0, "failed": []}
 
 def check(ok: bool, label: str, detail: str = "") -> bool:
     mark = "PASS" if ok else "FAIL"
-    suffix = f" — {detail}" if detail else ""
+    suffix = f" - {detail}" if detail else ""
     print(f"[{mark}] {label}{suffix}")
     if ok:
         _TALLY["passed"] += 1
@@ -149,7 +325,7 @@ def check_tables(cur) -> None:
         """
     )
     tables = [row[0] for row in cur.fetchall()]
-    equal(tables, sorted(EXPECTED_TABLES), "public schema holds exactly the 4 core tables + clinicians")
+    equal(tables, sorted(EXPECTED_TABLES), "public schema holds exactly the core and linked tables")
     extras = sorted(set(tables) - set(EXPECTED_TABLES))
     if extras:
         warn(f"unexpected tables present: {extras}")
@@ -194,6 +370,50 @@ def check_columns(cur) -> None:
     )
     equal(cur.fetchone()[0], 2, "clinicians has a primary key and the unique email constraint")
 
+    cur.execute(
+        """
+        SELECT conrelid::regclass::text AS table_name,
+               pg_get_constraintdef(oid) AS definition
+        FROM pg_constraint
+        WHERE contype = 'u' AND connamespace = 'public'::regnamespace
+        """
+    )
+    unique = {(table, definition) for table, definition in cur.fetchall()}
+
+    def has_unique(table: str, fragment: str) -> bool:
+        return any(t == table and fragment in d for t, d in unique)
+
+    check(
+        has_unique(
+            "simulation_run",
+            "UNIQUE (state_id, steps_requested, model_version, transition_version)",
+        ),
+        "one simulation run per (state, steps, model, transition)",
+    )
+    check(
+        has_unique(
+            "model_evaluation_run",
+            "UNIQUE (model_version, split_id, evaluator_version)",
+        ),
+        "one evaluation row per (model, split, evaluator)",
+    )
+    check(
+        has_unique("recommendation_alternative", "UNIQUE (recommendation_id, action_id)"),
+        "one alternative row per (recommendation, action)",
+    )
+
+    cur.execute(
+        "SELECT column_default FROM information_schema.columns "
+        "WHERE table_schema = 'public' "
+        "  AND table_name = 'treatment_recommendation_record' "
+        "  AND column_name = 'assessment_status'"
+    )
+    equal(
+        cur.fetchone()[0],
+        "'legacy'::text",
+        "pre-existing recommendations default to assessment_status='legacy'",
+    )
+
 
 def check_foreign_keys(cur) -> None:
     section("3. Relationships")
@@ -214,7 +434,7 @@ def check_foreign_keys(cur) -> None:
 
     for table, fragment in EXPECTED_FOREIGN_KEYS:
         found = any(child == table and fragment in definition for child, definition in definitions)
-        check(found, f"{table} → {fragment}", "" if found else "missing")
+        check(found, f"{table} -> {fragment}", "" if found else "missing")
 
     linked = {
         "clinician_session",
@@ -255,10 +475,12 @@ def check_action_space(cur) -> None:
 # ---------------------------------------------------------------------------
 # Round-trip insert / read
 # ---------------------------------------------------------------------------
-def insert_rows(cur, patient_source: str, state_time: datetime) -> tuple[int, int, int]:
+def insert_rows(
+    cur, patient_source: str, state_time: datetime, clinician_id: int
+) -> tuple[int, int, int]:
     cur.execute(
-        "INSERT INTO patient (source_id) VALUES (%s) RETURNING patient_id",
-        (patient_source,),
+        "INSERT INTO patient (source_id, clinician_id) VALUES (%s, %s) RETURNING patient_id",
+        (patient_source, clinician_id),
     )
     patient_id = cur.fetchone()[0]
 
@@ -355,7 +577,7 @@ def read_rows(cur, ids: tuple[int, int, int], patient_source: str, state_time: d
         equal(
             (row[4], row[5]),
             (1, 4),
-            "join resolves action 9 → (iv_fluid_level 1, vasopressor_level 4)",
+            "join resolves action 9 -> (iv_fluid_level 1, vasopressor_level 4)",
         )
         check(bool(row[6]), "join resolves the action description")
 
@@ -378,7 +600,13 @@ def expect_failure(conn, label: str, statement: str, params: tuple, exc_type) ->
         check(False, label, "statement unexpectedly succeeded")
 
 
-def check_guards(conn, ids: tuple[int, int, int], patient_source: str, state_time: datetime) -> None:
+def check_guards(
+    conn,
+    ids: tuple[int, int, int],
+    patient_source: str,
+    state_time: datetime,
+    clinician_id: int,
+) -> None:
     section("6. Validation guards reject bad rows")
     patient_id, state_id, _ = ids
 
@@ -418,8 +646,8 @@ def check_guards(conn, ids: tuple[int, int, int], patient_source: str, state_tim
     expect_failure(
         conn,
         "rejects duplicate patient.source_id",
-        "INSERT INTO patient (source_id) VALUES (%s)",
-        (patient_source,),
+        "INSERT INTO patient (source_id, clinician_id) VALUES (%s, %s)",
+        (patient_source, clinician_id),
         errors.UniqueViolation,
     )
     expect_failure(
@@ -447,7 +675,7 @@ def check_guards(conn, ids: tuple[int, int, int], patient_source: str, state_tim
 # ---------------------------------------------------------------------------
 # Cleanup + entry point
 # ---------------------------------------------------------------------------
-def delete_test_rows(cur, patient_source: str) -> None:
+def delete_test_rows(cur, patient_source: str, clinician_email: str) -> None:
     cur.execute(
         """
         DELETE FROM treatment_recommendation_record r
@@ -467,13 +695,14 @@ def delete_test_rows(cur, patient_source: str) -> None:
         (patient_source,),
     )
     cur.execute("DELETE FROM patient WHERE source_id = %s", (patient_source,))
+    cur.execute("DELETE FROM clinicians WHERE email = %s", (clinician_email,))
 
 
-def cleanup_quietly(url: str, patient_source: str) -> None:
+def cleanup_quietly(url: str, patient_source: str, clinician_email: str) -> None:
     try:
         with get_connection(url) as conn:
             with conn.cursor() as cur:
-                delete_test_rows(cur, patient_source)
+                delete_test_rows(cur, patient_source, clinician_email)
     except psycopg2.Error as exc:
         print(f"[WARN] cleanup failed, please delete rows with source_id = {patient_source}: {exc}")
 
@@ -481,12 +710,13 @@ def cleanup_quietly(url: str, patient_source: str) -> None:
 def main() -> int:
     url = database_url()
     patient_source = f"verify-schema-{uuid.uuid4().hex[:12]}"
+    clinician_email = f"verify-schema-{uuid.uuid4().hex[:12]}@example.invalid"
     # A fixed, recent hour keeps the timestamp deterministic while staying clear
     # of any real submission for this fresh patient.
     state_time = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(microsecond=0)
     ids: tuple[int, int, int] | None = None
 
-    print("CuraSense — Phase 7 schema verification")
+    print("CuraSense - Phase 7 schema verification")
     print(f"Source : {patient_source}")
 
     try:
@@ -511,10 +741,18 @@ def main() -> int:
         section("5. Insert / read round-trip (committed, then cleaned up)")
         with get_connection(url) as conn:
             with conn.cursor() as cur:
-                ids = insert_rows(cur, patient_source, state_time)
+                cur.execute(
+                    """
+                    INSERT INTO clinicians (email, password_hash, full_name)
+                    VALUES (%s, %s, %s) RETURNING clinician_id
+                    """,
+                    (clinician_email, "not-a-real-hash", "Schema Verify"),
+                )
+                clinician_id = cur.fetchone()[0]
+                ids = insert_rows(cur, patient_source, state_time, clinician_id)
                 check(
                     True,
-                    "inserted patient, patient_state_record, treatment_recommendation_record",
+                    "inserted clinician, patient, patient_state_record, treatment_recommendation_record",
                     f"ids={ids}",
                 )
         print("[PASS] transaction committed on connection A")
@@ -524,10 +762,10 @@ def main() -> int:
             with conn.cursor() as cur:
                 read_rows(cur, ids, patient_source, state_time)
 
-            check_guards(conn, ids, patient_source, state_time)
+            check_guards(conn, ids, patient_source, state_time, clinician_id)
 
             with conn.cursor() as cur:
-                delete_test_rows(cur, patient_source)
+                delete_test_rows(cur, patient_source, clinician_email)
             print("[PASS] test rows deleted on connection B")
 
         # --- 5c: counts restored on connection C -----------------------------
@@ -545,16 +783,16 @@ def main() -> int:
         equal(final, baseline, "row counts restored after cleanup (database left unchanged)")
     finally:
         # Safe even when nothing was inserted: the source_id is unique per run.
-        cleanup_quietly(url, patient_source)
+        cleanup_quietly(url, patient_source, clinician_email)
 
     print("\n" + "=" * 64)
     failed = _TALLY["failed"]
     if failed:
-        print(f"RESULT: FAIL — {len(failed)} check(s) failed, {_TALLY['passed']} passed")
+        print(f"RESULT: FAIL - {len(failed)} check(s) failed, {_TALLY['passed']} passed")
         for label in failed:
             print(f"  - {label}")
         return 1
-    print(f"RESULT: PASS — {_TALLY['passed']} checks passed, 0 failed")
+    print(f"RESULT: PASS - {_TALLY['passed']} checks passed, 0 failed")
     return 0
 
 

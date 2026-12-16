@@ -79,10 +79,24 @@ function RecommendationBody() {
   const confidence = confidenceState(recommendation);
   const iv = recommendation.iv_fluid_level;
   const vaso = recommendation.vasopressor_level;
+  const assessment = recommendation.assessment ?? null;
+  const storedSafety = assessment?.safety ?? null;
+  const imputed = recommendation.imputed_features ?? [];
+  const missing = recommendation.missing_features ?? [];
 
   const hasBaseline = recommendation.safety_baseline !== "none";
-  const safetyTone = hasBaseline ? safety.tone : "neutral";
-  const safetyLabel = hasBaseline ? safety.label : "Awaiting baseline data";
+  const isOod = Boolean(recommendation.is_ood);
+  // Two independent checks: the level-jump guard looks only at the action,
+  // while OOD looks at how familiar the patient state is to the model. An OOD
+  // state must never present as a plain green "Safe" card.
+  const safetyTone = hasBaseline ? (isOod ? "flag" : safety.tone) : "neutral";
+  const safetyLabel = !hasBaseline
+    ? "No baseline yet"
+    : isOod
+      ? safety.tone === "safe"
+        ? "Caution — unfamiliar state"
+        : "Flagged"
+      : safety.label;
   const SafetyIcon =
     safetyTone === "safe"
       ? ShieldCheck
@@ -106,7 +120,7 @@ function RecommendationBody() {
     <WizardLayout
       icon={Activity}
       title="Recommendation"
-      subtitle="The policy's suggested fluid and vasopressor levels for this patient state."
+      subtitle="Suggested treatment levels for this patient."
       actionsTop={
         <>
           <button
@@ -188,10 +202,40 @@ function RecommendationBody() {
           <p className="rec-caption">
             {hasBaseline
               ? "Level-jump check against this patient's previous recommendation."
-              : "A second assessment gives this check a previous recommendation to compare against."}
+              : "The level-jump check compares against the patient's previous recommendation. This is the first assessment for this patient, so there is nothing to compare yet; the check runs from the next assessment."}
           </p>
+          {isOod && (
+            <p className="rec-flag">
+              This patient state is outside the model&apos;s training
+              distribution (OOD score{" "}
+              {Number(recommendation.ood_score).toFixed(2)} &gt; threshold{" "}
+              {Number(recommendation.ood_threshold).toFixed(2)}).{" "}
+              {safety.tone === "safe"
+                ? "The level-jump check only compares action intensity with the previous recommendation — it has passed, but the policy value for this unfamiliar state is less reliable."
+                : "The level-jump check also flagged this action."}
+            </p>
+          )}
           {!recommendation.is_safe && recommendation.flag_reason && (
             <p className="rec-flag">{recommendation.flag_reason}</p>
+          )}
+          {recommendation.was_replaced && (
+            <p className="rec-caption">
+              The policy candidate{" "}
+              {recommendation.candidate_action_label ?? ""} exceeded the
+              level-jump limit, so{" "}
+              {recommendation.action_label} is the highest-valued action inside
+              it.
+            </p>
+          )}
+          {storedSafety && (
+            <p className="rec-caption">
+              Rule {storedSafety.rule_version} · limit{" "}
+              {storedSafety.max_level_jump} levels · baseline{" "}
+              {storedSafety.baseline_source === "previous_recommendation"
+                ? "previous recommendation"
+                : "none"}
+              .
+            </p>
           )}
         </article>
 
@@ -204,20 +248,46 @@ function RecommendationBody() {
           </header>
           {confidence.value === null ? (
             <>
-              <p className="rec-status rec-status--neutral">Coming soon</p>
-              <p className="rec-caption">
-                Confidence scoring is not part of this build yet.
-              </p>
+              <p className="rec-status rec-status--neutral">Not stored</p>
+              <p className="rec-caption">{confidence.title}</p>
             </>
           ) : (
             <>
               <p className={`rec-status rec-status--${confidence.tone}`}>
-                {confidence.label}
+                {confidence.isOod ? "Low confidence — OOD" : confidence.label}
               </p>
-              <p className="rec-caption">{confidence.title}</p>
-              {confidence.isOod && (
-                <span className="badge badge--flag">Out of distribution</span>
+              <p className="rec-caption">
+                {confidence.isOod
+                  ? `Raw decisiveness is ${confidence.label} after the OOD penalty, but this state is outside the training distribution: the score is not a calibrated probability and is not reliable here. Treat the recommendation with caution.`
+                  : confidence.title}
+              </p>
+              <div className="badge-row">
+                <span className="badge badge--neutral">
+                  OOD score {Number(recommendation.ood_score).toFixed(2)}
+                </span>
+                <span className="badge badge--neutral">
+                  threshold {Number(recommendation.ood_threshold).toFixed(2)}
+                </span>
+                {confidence.isOod && (
+                  <span className="badge badge--flag">Out of distribution</span>
+                )}
+              </div>
+              {imputed.length > 0 && (
+                <p className="rec-flag">
+                  Imputed at entry: {imputed.join(", ")}. The training rule
+                  (previous value, else training median) was applied.
+                </p>
               )}
+              {missing.length > 0 && (
+                <p className="rec-caption">
+                  Missing measurements: {missing.join(", ")}.
+                </p>
+              )}
+              <p className="rec-caption">
+                Reference {recommendation.reference_version} · method{" "}
+                {recommendation.confidence_method} · assessment{" "}
+                {recommendation.assessment_status}.
+              </p>
             </>
           )}
         </article>
@@ -255,7 +325,15 @@ function RecommendationBody() {
           />
           <SummaryItem
             label="Action"
-            value={`${recommendation.action_label} · IV ${iv} · Vasopressor ${vaso}`}
+            value={
+              <span className="summary-action">
+                <strong>{recommendation.action_label}</strong>
+                <span className="level-pill level-pill--iv">IV {iv}</span>
+                <span className="level-pill level-pill--vaso">
+                  Vaso {vaso}
+                </span>
+              </span>
+            }
           />
           <SummaryItem
             label="Generated"
@@ -264,41 +342,55 @@ function RecommendationBody() {
         </dl>
       </section>
 
-      <section className="card rec-notes">
+      <section className="card card--soft rec-notes">
         <div className="card-head">
           <div>
-            <h2 className="card-title">Reading This Recommendation</h2>
+            <h2 className="card-title">Reading this recommendation</h2>
             <p className="card-subtitle">
-              Context for the two action levels before reviewing the alternatives.
+              Three quick checks before you review the alternatives.
             </p>
           </div>
         </div>
-        <div className="rec-note-grid">
-          <div className="rec-note">
-            <h3>IV fluid level {iv} of 4</h3>
-            <p>
-              A higher level represents a larger suggested fluid strategy. The
-              {ivFluidRanges[iv]}. The API does not return a volume or infusion
-              rate, so the level is the complete output of this build.
-            </p>
-          </div>
-          <div className="rec-note">
-            <h3>Vasopressor level {vaso} of 4</h3>
-            <p>
-              A higher level represents a stronger suggested vasopressor
-              strategy. {vasoRanges[vaso]}. Drug choice, dose and titration are
-              outside the returned action and require clinician review.
-            </p>
-          </div>
-          <div className="rec-note">
-            <h3>Safety check</h3>
-            <p>
-              The basic check compares this action with the patient&apos;s
-              previous recommendation. It is a simple level-jump guard, not a
-              clinically validated safety layer.
-            </p>
-          </div>
-        </div>
+        <ol className="rec-steps">
+          <li className="rec-step">
+            <span className="rec-step-index" aria-hidden="true">
+              1
+            </span>
+            <div className="rec-step-copy">
+              <h3 className="rec-step-title">Fluid level {iv} of 4</h3>
+              <p className="rec-step-text">
+                {ivFluidRanges[iv]}. Higher levels mean a larger suggested
+                fluid strategy; volume and rate are left to the clinician.
+              </p>
+            </div>
+          </li>
+          <li className="rec-step">
+            <span className="rec-step-index" aria-hidden="true">
+              2
+            </span>
+            <div className="rec-step-copy">
+              <h3 className="rec-step-title">Vasopressor level {vaso} of 4</h3>
+              <p className="rec-step-text">
+                {vasoRanges[vaso]}. Higher levels mean a stronger suggested
+                vasopressor strategy; drug choice and titration require
+                clinician review.
+              </p>
+            </div>
+          </li>
+          <li className="rec-step">
+            <span className="rec-step-index" aria-hidden="true">
+              3
+            </span>
+            <div className="rec-step-copy">
+              <h3 className="rec-step-title">Safety check</h3>
+              <p className="rec-step-text">
+                A simple level-jump guard compares this action with the
+                patient&apos;s previous recommendation. It is not a clinically
+                validated safety layer.
+              </p>
+            </div>
+          </li>
+        </ol>
       </section>
     </WizardLayout>
   );

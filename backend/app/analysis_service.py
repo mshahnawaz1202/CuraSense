@@ -209,10 +209,31 @@ def store(
     analysis_repository.update_assessment_status(cur, recommendation_id, status)
 
 
-def load(cur, recommendation_row: dict[str, Any]) -> dict[str, Any]:
+def _fetch_linked(cur, recommendation_id: int) -> dict[str, Any]:
+    """Read the linked assessment rows once so callers can share them.
+
+    ``response_fields`` and ``load`` need the same five rows; without sharing
+    they double the number of network round-trips on a remote database.
+    """
+    return {
+        "assessment": analysis_repository.fetch_assessment(cur, recommendation_id),
+        "safety": analysis_repository.fetch_safety(cur, recommendation_id),
+        "uncertainty": analysis_repository.fetch_uncertainty(cur, recommendation_id),
+        "explanation": analysis_repository.fetch_explanation(cur, recommendation_id),
+        "alternatives": analysis_repository.fetch_alternatives(cur, recommendation_id),
+    }
+
+
+def load(
+    cur,
+    recommendation_row: dict[str, Any],
+    linked: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Read the stored parts for one recommendation (legacy rows stay legacy)."""
     recommendation_id = int(recommendation_row["recommendation_id"])
-    assessment = analysis_repository.fetch_assessment(cur, recommendation_id)
+    if linked is None:
+        linked = _fetch_linked(cur, recommendation_id)
+    assessment = linked["assessment"]
     data: dict[str, Any] = {
         "recommendation_id": recommendation_id,
         "state_id": int(recommendation_row["state_id"]),
@@ -231,14 +252,14 @@ def load(cur, recommendation_row: dict[str, Any]) -> dict[str, Any]:
     if data["status"] == "legacy":
         return data
 
-    data["safety"] = analysis_repository.fetch_safety(cur, recommendation_id)
-    data["uncertainty"] = analysis_repository.fetch_uncertainty(cur, recommendation_id)
-    explanation = analysis_repository.fetch_explanation(cur, recommendation_id)
+    data["safety"] = linked["safety"]
+    data["uncertainty"] = linked["uncertainty"]
+    explanation = linked["explanation"]
     if explanation is not None:
         details = explanation.get("details") or {}
         explanation["features"] = details.get("features", [])
         data["explanation"] = explanation
-    alternatives = analysis_repository.fetch_alternatives(cur, recommendation_id)
+    alternatives = linked["alternatives"]
     if alternatives:
         for item in alternatives:
             item["action_label"] = f"A{item['action_id']}"
@@ -266,12 +287,18 @@ def load(cur, recommendation_row: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def response_fields(cur, recommendation: dict[str, Any]) -> dict[str, Any]:
+def response_fields(
+    cur,
+    recommendation: dict[str, Any],
+    linked: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Flat fields for RecommendationOut from stored rows (no recomputation)."""
     recommendation_id = int(recommendation["recommendation_id"])
-    uncertainty_row = analysis_repository.fetch_uncertainty(cur, recommendation_id)
-    safety_row = analysis_repository.fetch_safety(cur, recommendation_id)
-    alternatives = analysis_repository.fetch_alternatives(cur, recommendation_id)
+    if linked is None:
+        linked = _fetch_linked(cur, recommendation_id)
+    uncertainty_row = linked["uncertainty"]
+    safety_row = linked["safety"]
+    alternatives = linked["alternatives"]
     fields: dict[str, Any] = {
         "model_version": recommendation.get("model_version"),
         "candidate_action_id": recommendation.get("candidate_action_id"),
@@ -326,14 +353,21 @@ def action_levels(cur) -> dict[int, tuple[int, int]]:
 
 
 def ensure_analysis_ready() -> tuple[bool, str | None]:
-    """Cheap pre-flight used by /health and the UI banner."""
+    """Cheap pre-flight used by /health and the UI banner.
+
+    Never raises: a missing or corrupt artefact is reported as a degraded
+    capability so the API still answers liveness checks.
+    """
     version = model_service.artifact_version()
     if not version:
         return False, "No model version"
     try:
         analysis_artifacts.load_reference(version)
+        analysis_artifacts.load_background(version)
     except analysis_artifacts.AnalysisUnavailable as exc:
         return False, str(exc)
+    except Exception as exc:  # corrupt JSON, bad numpy file, wrong schema
+        return False, f"{exc.__class__.__name__}: {exc}"
     return True, None
 
 # ---------------------------------------------------------------------------
@@ -471,8 +505,9 @@ def recommendation_out(
     from .schemas import RecommendationOut
 
     recommendation_id = int(row["recommendation_id"])
-    fields = response_fields(cur, row)
-    data = load(cur, row)
+    linked = _fetch_linked(cur, recommendation_id)
+    fields = response_fields(cur, row, linked=linked)
+    data = load(cur, row, linked=linked)
 
     if data.get("safety"):
         safety_row = data["safety"]

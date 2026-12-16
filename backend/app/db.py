@@ -1,5 +1,5 @@
 """
-CuraSense — PostgreSQL access helpers.
+CuraSense â€” PostgreSQL access helpers.
 
 Single place that knows how to find ``DATABASE_URL`` and hand out connections.
 Both the migration runner (``backend/db/migrate.py``) and the API use this module,
@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import select
 import socket
 import sys
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -32,6 +34,31 @@ _warned_foreign_url = False
 _warned_ipv4 = False
 _IPV4_CACHE: dict[tuple[str, int], tuple[float, str | None]] = {}
 _IPV4_TTL_SECONDS = 300.0
+
+
+def search_path() -> str:
+    """Schema the API expects.
+
+    Kept for diagnostics only. The value is applied with ``RESET search_path``
+    after connecting (see :func:`_prepare`), never as a libpq startup option,
+    because Neon's transaction pooler rejects ``search_path`` in ``options``.
+    """
+    return os.environ.get("CURASENSE_DB_SCHEMA", "public").strip() or "public"
+
+
+def _prepare(conn):
+    """Restore the default schema path on a possibly pooled connection.
+
+    Neon's transaction pooler can hand a client a server connection that still
+    carries a session-level ``SET search_path`` from an earlier client. A stale
+    path makes every unqualified table name disappear, so reset it before the
+    connection is used. ``RESET`` restores the server default (``"$user",
+    public``), which is where the migrations create the schema.
+    """
+    with conn.cursor() as cur:
+        cur.execute("RESET search_path")
+    conn.commit()
+    return conn
 
 
 def url_scheme(url: str) -> str:
@@ -133,7 +160,7 @@ def prefer_ipv4() -> bool:
     records. On a machine whose IPv6 route is broken, libpq tries every IPv6
     address first and only then falls back to IPv4, which costs ~20 s of dead
     waiting per address on *every* new connection. Passing the IPv4 address as
-    ``hostaddr`` — while keeping the hostname for TLS — removes that stall.
+    ``hostaddr`` â€” while keeping the hostname for TLS â€” removes that stall.
 
     Set ``CURASENSE_DB_IPV4=0`` on an IPv6-only network.
     """
@@ -169,8 +196,8 @@ def _ipv4_hostaddr(host: str, port: int) -> str | None:
     return resolved
 
 
-def _connect(dsn: str):
-    """``psycopg2.connect`` with an IPv4 ``hostaddr`` hint for URL-style DSNs."""
+def _open(dsn: str):
+    """One connection attempt, with an IPv4 ``hostaddr`` hint for URL DSNs."""
     global _warned_ipv4
 
     if not prefer_ipv4() or "://" not in dsn:
@@ -207,22 +234,151 @@ def _connect(dsn: str):
     return psycopg2.connect(dsn, hostaddr=addr)
 
 
+def _connect(dsn: str):
+    """Open a connection, retrying a small number of transient failures.
+
+    The managed PostgreSQL endpoint occasionally answers a fresh connection
+    with ``Authentication timed out`` or ``SSL error: unexpected eof``. Those
+    happen before the transaction starts, so retrying cannot duplicate a write.
+    """
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        try:
+            return _open(dsn)
+        except psycopg2.OperationalError:
+            if attempt == attempts:
+                raise
+            time.sleep(0.4 * attempt)
+    raise RuntimeError("unreachable")  # pragma: no cover
+
+
+# ---------------------------------------------------------------------------
+# Idle connection reuse
+# ---------------------------------------------------------------------------
+# Keyed by DSN so the migration runner and the API never mix connections.
+# Limits are deliberately small: Neon's pooler multiplexes server connections,
+# and serverless instances each keep only a handful of warm sockets.
+_IDLE: dict[str, list[tuple[object, float]]] = {}
+_IDLE_LOCK = threading.Lock()
+_IDLE_TTL_SECONDS = float(os.environ.get("DB_POOL_IDLE_SECONDS", "30"))
+_POOL_MAX = max(0, int(os.environ.get("DB_POOL_MAX", "4")))
+
+
+def _socket_alive(conn) -> bool:
+    """Non-blocking check that the server has not closed the connection.
+
+    psycopg2 only notices a peer close on the next query. Peeking at the socket
+    reports EOF before the connection is handed to a request, at no network
+    cost.
+    """
+    if conn.closed:
+        return False
+    try:
+        fd = conn.fileno()
+    except (psycopg2.InterfaceError, OSError):
+        return False
+    if fd < 0:
+        return False
+    try:
+        readable, _, _ = select.select([fd], [], [], 0)
+    except (OSError, ValueError):
+        return False
+    if not readable:
+        return True
+    try:
+        probe = socket.socket(fileno=os.dup(fd))
+    except OSError:
+        return False
+    try:
+        probe.setblocking(False)
+        return probe.recv(1, socket.MSG_PEEK) != b""
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
+
+def _checkout(dsn: str):
+    """Return a parked live connection for ``dsn`` or open a fresh one."""
+    now = time.monotonic()
+    with _IDLE_LOCK:
+        parked = _IDLE.get(dsn)
+        while parked:
+            conn, stamp = parked.pop()
+            if now - stamp <= _IDLE_TTL_SECONDS and _socket_alive(conn):
+                return conn
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return _prepare(_connect(dsn))
+
+
+def _checkin(dsn: str, conn) -> None:
+    """Park a connection for reuse, or close it when it cannot be reused."""
+    try:
+        if conn.closed:
+            return
+        if not conn.autocommit:
+            conn.rollback()
+        conn.autocommit = False
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        return
+
+    if _POOL_MAX > 0:
+        with _IDLE_LOCK:
+            parked = _IDLE.setdefault(dsn, [])
+            if len(parked) < _POOL_MAX:
+                parked.append((conn, time.monotonic()))
+                return
+    conn.close()
+
+
 @contextmanager
 def get_connection(url: str | None = None, *, autocommit: bool = False):
-    """Yield a connection; commit on success, roll back on error, always close.
+    """Yield a connection; commit on success, roll back on error, then reuse it.
 
-    Import-time connection handling is avoided on purpose: the API must start
-    even when the database is briefly unavailable (``/health`` stays truthful).
+    The database is remote, so opening a TLS connection costs seconds while a
+    request may open more than one. Finished connections are parked per DSN and
+    handed to the next request. A parked connection is only reused while it is
+    recent and its socket still reports open; anything else is closed and
+    replaced, so a server-side idle timeout can never surface as a request
+    error. Import-time connection handling is avoided on purpose: the API must
+    start even when the database is briefly unavailable (``/health`` stays
+    truthful).
     """
-    conn = _connect(url or database_url())
-    conn.autocommit = autocommit
+    dsn = url or database_url()
+    conn = _checkout(dsn)
+    reusable = True
     try:
+        conn.autocommit = autocommit
         yield conn
         if not autocommit:
             conn.commit()
-    except Exception:
-        if not autocommit:
-            conn.rollback()
+    except Exception as exc:
+        # A broken socket must not go back into the pool; a business error
+        # (validation, not-found) leaves the connection perfectly usable.
+        reusable = not isinstance(
+            exc, (psycopg2.OperationalError, psycopg2.InterfaceError)
+        )
+        try:
+            if not conn.closed and not autocommit:
+                conn.rollback()
+        except Exception:
+            reusable = False
         raise
     finally:
-        conn.close()
+        if reusable:
+            _checkin(dsn, conn)
+        else:
+            try:
+                conn.close()
+            except Exception:
+                pass
+

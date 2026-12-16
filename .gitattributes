@@ -5,3 +5,8 @@ ML/artifacts/** filter=lfs diff=lfs merge=lfs -text
 # API, so it must be stored as real bytes. LFS pointer files would break the
 # model loader on hosts that do not fetch LFS objects.
 ML/artifacts/models/** -filter -diff -merge
+
+# The evaluation/Analysis artefacts are read by the API at request time
+# (OOD reference, SHAP background, transition model). They are a few kB and
+# must be deployed as real bytes, not LFS pointers.
+ML/artifacts/analysis/** -filter -diff -merge

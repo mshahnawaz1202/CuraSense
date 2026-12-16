@@ -1,3 +1,70 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:39715a530edcc1707b2392f3f58f4e414ab96f08134262c2c17e1abe4ca7402e
-size 1985
+{
+  "artifact_schema": 1,
+  "reference_version": "ood_max_abs_z_v1",
+  "background_version": "train_windows_seed42_v1",
+  "model_version": "v0.1.0",
+  "created_at": "2026-12-11T13:29:57.114797+00:00",
+  "fit_split": "train",
+  "seed": 42,
+  "window_hours": 12,
+  "feature_columns": [
+    "map_value",
+    "heart_rate",
+    "lactate",
+    "urine_output",
+    "creatinine"
+  ],
+  "feature_labels": {
+    "map_value": "Mean Arterial Pressure",
+    "heart_rate": "Heart Rate",
+    "lactate": "Lactate",
+    "urine_output": "Urine Output",
+    "creatinine": "Creatinine"
+  },
+  "feature_units": {
+    "map_value": "mmHg",
+    "heart_rate": "beats/min",
+    "lactate": "mmol/L",
+    "urine_output": "mL/hour",
+    "creatinine": "mg/dL"
+  },
+  "feature_stats": {
+    "map_value": {
+      "mean": 76.77372741699219,
+      "std": 14.74173355102539
+    },
+    "heart_rate": {
+      "mean": 90.35179138183594,
+      "std": 18.447004318237305
+    },
+    "lactate": {
+      "mean": 1.7528773546218872,
+      "std": 1.495220422744751
+    },
+    "urine_output": {
+      "mean": 63.23542404174805,
+      "std": 74.22601318359375
+    },
+    "creatinine": {
+      "mean": 1.7591254711151123,
+      "std": 1.535203456878662
+    }
+  },
+  "ood_method": "max_abs_training_zscore",
+  "threshold_percentile": 95.0,
+  "ood_threshold": 4.537016,
+  "train_windows_evaluated": 20000,
+  "validation_ood_rate": 0.0488,
+  "validation_windows_evaluated": 5000,
+  "test_ood_rate": 0.0492,
+  "test_windows_evaluated": 5000,
+  "confidence_method": "q_margin_logistic_v1",
+  "confidence_scale": 0.055401,
+  "background_file": "shap_background.npy",
+  "n_actions": 25,
+  "action_grid": 5,
+  "limitation": "Marginal per-window distance detector, not a density model. The cutoff is descriptive and should be re-fitted for a new cohort.",
+  "confidence_margin_mean": 0.062826,
+  "confidence_margin_std": 0.055401,
+  "confidence_windows_evaluated": 4000
+}

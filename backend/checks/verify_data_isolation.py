@@ -22,6 +22,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 CHECKS: list[tuple[str, bool, str]] = []
 
 

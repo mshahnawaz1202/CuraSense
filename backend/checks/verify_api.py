@@ -28,6 +28,9 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 from app.db import get_connection  # noqa: E402
 
 TEST_ID_MIN = 990_000_000
@@ -184,8 +187,12 @@ def main(argv: list[str] | None = None) -> int:
             "heart_rate", "must be <= 250",
         )
         missing = {"patient_id": patient_a, "map_value": 62.5, "heart_rate": 108.0,
-                   "urine_output": 22.0, "creatinine": 1.4, "timestamp": now.isoformat()}
-        check_422(args.base_url, "missing lactate", missing, "lactate", "required")
+                   "urine_output": 22.0, "creatinine": 1.4,
+                   "timestamp": (now + timedelta(minutes=5)).isoformat()}
+        status, body = call(args.base_url, "POST", "/patient-states", missing)
+        equal(status, 201, "missing lactate is accepted (imputed with the training rule)")
+        check(isinstance(body.get("state_id"), int) and body["state_id"] > 0,
+              "imputed state returns a positive state_id", str(body.get("state_id")))
         naive = {"patient_id": patient_a, **STATE_TEMPLATE, "timestamp": "2026-02-10T09:00:00"}
         check_422(args.base_url, "naive timestamp", naive, "timestamp", "timezone")
         check_422(

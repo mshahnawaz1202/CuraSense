@@ -104,7 +104,13 @@ def main() -> int:
     def connect():
         conn = psycopg2.connect(url)
         with conn.cursor() as cur:
-            cur.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
+            # SET LOCAL is transaction-scoped, so nothing can leak into the
+            # transaction pooler for the next client.
+            cur.execute(
+                sql.SQL("SET LOCAL search_path TO {}").format(
+                    sql.Identifier(schema)
+                )
+            )
         return conn
 
     try:
