@@ -451,21 +451,6 @@ def check_foreign_keys(cur) -> None:
     }
     equal(linked_with_fk, linked, "every linked record table has a foreign key")
 
-    linked = {
-        "clinician_session",
-        "recommendation_safety",
-        "recommendation_uncertainty",
-        "recommendation_explanation",
-        "recommendation_alternative",
-        "recommendation_assessment",
-        "simulation_run",
-        "simulation_step",
-    }
-    linked_with_fk = {
-        child for child, _definition in definitions if child in linked
-    }
-    equal(linked_with_fk, linked, "every linked record table has a foreign key")
-
 
 def check_action_space(cur) -> None:
     section("4. Seeded action space")
