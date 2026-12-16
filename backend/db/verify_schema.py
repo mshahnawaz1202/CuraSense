@@ -358,7 +358,7 @@ def check_columns(cur) -> None:
 
     check(
         not nullable,
-        "every column is NOT NULL except the documented optional ones",
+        "every core column is NOT NULL except the documented optional ones",
         ", ".join(nullable) or "none nullable",
     )
 
@@ -435,6 +435,21 @@ def check_foreign_keys(cur) -> None:
     for table, fragment in EXPECTED_FOREIGN_KEYS:
         found = any(child == table and fragment in definition for child, definition in definitions)
         check(found, f"{table} -> {fragment}", "" if found else "missing")
+
+    linked = {
+        "clinician_session",
+        "recommendation_safety",
+        "recommendation_uncertainty",
+        "recommendation_explanation",
+        "recommendation_alternative",
+        "recommendation_assessment",
+        "simulation_run",
+        "simulation_step",
+    }
+    linked_with_fk = {
+        child for child, _definition in definitions if child in linked
+    }
+    equal(linked_with_fk, linked, "every linked record table has a foreign key")
 
     linked = {
         "clinician_session",
