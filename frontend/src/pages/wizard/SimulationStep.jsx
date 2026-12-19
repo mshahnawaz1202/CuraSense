@@ -31,7 +31,7 @@ const STEP_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 12];
 const TEAL = "#0F7A6D";
 const AMBER = "#C98A2C";
 const BLUE = "#2563EB";
-const CORAL = "#D64550";
+const RED = "#D92D20";
 const SLATE = "#4C5B74";
 const BORDER = "#1A2233";
 
@@ -40,7 +40,7 @@ const BORDER = "#1A2233";
 // when they move in the same direction.
 const SERIES = [
   { key: "map", rawKey: "mapValue", label: "MAP", unit: "mmHg", digits: 1, color: TEAL },
-  { key: "hr", rawKey: "hrValue", label: "Heart Rate", unit: "bpm", digits: 1, color: CORAL },
+  { key: "hr", rawKey: "hrValue", label: "Heart Rate", unit: "bpm", digits: 1, color: RED },
   { key: "lactate", rawKey: "lactateValue", label: "Lactate", unit: "mmol/L", digits: 2, color: AMBER },
   { key: "urine", rawKey: "urineValue", label: "Urine Output", unit: "mL/hr", digits: 1, color: BLUE },
 ];
