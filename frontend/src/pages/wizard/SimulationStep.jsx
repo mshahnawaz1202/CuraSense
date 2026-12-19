@@ -55,18 +55,29 @@ function stepIsFlagged(step) {
   return step.safety_status === "flagged" || Boolean(step.is_ood);
 }
 
-function MetricTooltip({ active, payload, series }) {
+function SimTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
+  const flagged = row.safety_status === "flagged";
   return (
     <div className="sim-tooltip">
       <div className="sim-tooltip-head">Hour +{row.step_number}</div>
       <ul>
         <li>
-          <span>{series.label}</span>
-          <strong>
-            {metric(Number(payload[0].value), series.digits)} {series.unit}
-          </strong>
+          <span>MAP</span>
+          <strong>{metric(row.mapValue, 1)} mmHg</strong>
+        </li>
+        <li>
+          <span>Heart rate</span>
+          <strong>{metric(row.hrValue, 1)} bpm</strong>
+        </li>
+        <li>
+          <span>Lactate</span>
+          <strong>{metric(row.lactateValue, 2)} mmol/L</strong>
+        </li>
+        <li>
+          <span>Urine output</span>
+          <strong>{metric(row.urineValue, 1)} mL/hr</strong>
         </li>
       </ul>
       <div className="sim-tooltip-foot">
@@ -74,12 +85,8 @@ function MetricTooltip({ active, payload, series }) {
           {row.action_label} &middot; IV {row.iv_fluid_level} &middot; Vaso{" "}
           {row.vasopressor_level}
         </span>
-        <span
-          className={
-            stepIsFlagged(row) ? "sim-tooltip-flag" : "sim-tooltip-safe"
-          }
-        >
-          {row.safety_status === "flagged"
+        <span className={flagged ? "sim-tooltip-flag" : "sim-tooltip-safe"}>
+          {flagged
             ? "Safety flagged"
             : row.is_ood
               ? "OOD"
@@ -90,17 +97,6 @@ function MetricTooltip({ active, payload, series }) {
       </div>
     </div>
   );
-}
-
-function seriesDomain(rows, rawKey) {
-  const values = rows
-    .map((row) => Number(row[rawKey]))
-    .filter((value) => Number.isFinite(value));
-  if (values.length === 0) return [0, 1];
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || Math.max(Math.abs(max) * 0.1, 1);
-  return [min - span * 0.18, max + span * 0.18];
 }
 
 function TreatmentTimeline({ steps }) {
@@ -261,6 +257,16 @@ function SimulationBody() {
           Math.max(...stepNumbers) + 0.5,
         ]
       : [0, 1];
+  // Shared raw-value axis: each line keeps its true simulated values (no
+  // min-max rescaling that would force every vital onto the same path).
+  const maxValue = rawRows.reduce((highest, row) => {
+    for (const series of SERIES) {
+      const value = Number(row[series.rawKey]);
+      if (Number.isFinite(value) && value > highest) highest = value;
+    }
+    return highest;
+  }, 0);
+  const yMax = Math.max(20, Math.ceil((maxValue * 1.1) / 20) * 20);
 
   return (
     <WizardLayout
@@ -363,100 +369,99 @@ function SimulationBody() {
               </span>
             </div>
 
-            <div className="sim-chart-grid">
-              {SERIES.map((series) => {
-                const domain = seriesDomain(rawRows, series.rawKey);
-                return (
-                  <figure className="sim-chart" key={series.key}>
-                    <figcaption className="sim-chart-head">
-                      <span
-                        className="sim-chart-swatch"
-                        style={{ background: series.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="sim-chart-name">{series.label}</span>
-                      <span className="sim-chart-unit">
-                        {lastStep
-                          ? `${metric(Number(lastStep[series.rawKey]), series.digits)} ${series.unit}`
-                          : series.unit}
-                      </span>
-                    </figcaption>
-                    <div className="sim-chart-body">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart
-                          data={rawRows}
-                          margin={{ top: 8, right: 14, bottom: 0, left: -10 }}
-                        >
-                          <CartesianGrid
-                            stroke={BORDER}
-                            strokeOpacity={0.08}
-                            vertical={false}
-                          />
-                          {rawRows
-                            .filter((row) => stepIsFlagged(row))
-                            .map((row) => (
-                              <ReferenceArea
-                                key={`zone-${row.step_number}`}
-                                x1={row.step_number - 0.42}
-                                x2={row.step_number + 0.42}
-                                y1={domain[0]}
-                                y2={domain[1]}
-                                fill={AMBER}
-                                fillOpacity={0.14}
-                                stroke="none"
-                              />
-                            ))}
-                          <XAxis
-                            type="number"
-                            dataKey="step_number"
-                            domain={xDomain}
-                            ticks={stepNumbers}
-                            tickFormatter={(value) => `+${value}h`}
-                            tick={{ fill: SLATE, fontSize: 11 }}
-                            axisLine={{ stroke: BORDER, strokeOpacity: 0.2 }}
-                            tickLine={false}
-                          />
-                          <YAxis
-                            domain={domain}
-                            tick={{ fill: SLATE, fontSize: 11 }}
-                            tickFormatter={(value) =>
-                              metric(Number(value), series.digits)
-                            }
-                            axisLine={false}
-                            tickLine={false}
-                            width={52}
-                          />
-                          <Tooltip
-                            content={<MetricTooltip series={series} />}
-                            cursor={{ stroke: BORDER, strokeOpacity: 0.15 }}
-                          />
-                          <Line
-                            type="monotone"
-                            dataKey={series.rawKey}
-                            name={series.label}
-                            stroke={series.color}
-                            strokeWidth={2.6}
-                            dot={{
-                              r: 3,
-                              fill: series.color,
-                              stroke: "#fff",
-                              strokeWidth: 1,
-                            }}
-                            activeDot={{
-                              r: 5,
-                              fill: series.color,
-                              stroke: "#fff",
-                              strokeWidth: 1.5,
-                            }}
-                            isAnimationActive={false}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </figure>
-                );
-              })}
+            <div
+              className="sim-series-legend"
+              aria-label="Trajectory legend"
+            >
+              {SERIES.map((series) => (
+                <span className="sim-series-item" key={series.key}>
+                  <span
+                    aria-hidden="true"
+                    className="sim-series-swatch"
+                    style={{ background: series.color }}
+                  />
+                  <span className="sim-series-name">{series.label}</span>
+                  <span className="sim-series-value">
+                    {lastStep
+                      ? `${metric(Number(lastStep[series.rawKey]), series.digits)} ${series.unit}`
+                      : series.unit}
+                  </span>
+                </span>
+              ))}
             </div>
+
+            <figure className="sim-chart">
+              <div style={{ width: "100%", height: 320 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={rawRows}
+                    margin={{ top: 12, right: 18, bottom: 4, left: -8 }}
+                  >
+                    <CartesianGrid
+                      stroke={BORDER}
+                      strokeOpacity={0.08}
+                      vertical={false}
+                    />
+                    {rawRows.map((row) => (
+                      <ReferenceArea
+                        key={`zone-${row.step_number}`}
+                        x1={row.step_number - 0.42}
+                        x2={row.step_number + 0.42}
+                        y1={0}
+                        y2={yMax}
+                        fill={stepIsFlagged(row) ? AMBER : TEAL}
+                        fillOpacity={stepIsFlagged(row) ? 0.13 : 0.03}
+                        stroke="none"
+                      />
+                    ))}
+                    <XAxis
+                      type="number"
+                      dataKey="step_number"
+                      domain={xDomain}
+                      ticks={stepNumbers}
+                      tickFormatter={(value) => `+${value}h`}
+                      tick={{ fill: SLATE, fontSize: 11 }}
+                      axisLine={{ stroke: BORDER, strokeOpacity: 0.2 }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      domain={[0, yMax]}
+                      tick={{ fill: SLATE, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={46}
+                    />
+                    <Tooltip
+                      content={<SimTooltip />}
+                      cursor={{ stroke: BORDER, strokeOpacity: 0.15 }}
+                    />
+                    {SERIES.map((series) => (
+                      <Line
+                        key={series.key}
+                        type="monotone"
+                        dataKey={series.rawKey}
+                        name={series.label}
+                        stroke={series.color}
+                        strokeWidth={2.6}
+                        dot={{
+                          r: 3,
+                          fill: series.color,
+                          stroke: "#fff",
+                          strokeWidth: 1,
+                        }}
+                        activeDot={{
+                          r: 5,
+                          fill: series.color,
+                          stroke: "#fff",
+                          strokeWidth: 1.5,
+                        }}
+                        isAnimationActive={false}
+                      />
+                    ))}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </figure>
 
             <div className="sim-legend" aria-label="Chart legend">
               <span className="sim-legend-item">
@@ -468,8 +473,8 @@ function SimulationBody() {
                 Safety flagged / OOD hour
               </span>
               <span className="sim-legend-item">
-                Each chart uses its own clinical units; hover for the value at a
-                given hour.
+                All measurements share the hour axis using their actual clinical
+                values; hover for units and details.
               </span>
             </div>
 
