@@ -471,6 +471,7 @@ class PatientOut(BaseModel):
     hours_post_triage: int | None = None
     status: str = "Stable"
     created_at: datetime
+    source_id: str | None = None
 
 
 _PATIENT_STATUSES = ("Stable", "Monitoring", "Critical", "Discharged")
@@ -529,6 +530,23 @@ class StateOut(BaseModel):
     lactate: float
     urine_output: float
     creatinine: float
+    observed_features: dict[str, bool] | None = None
+    imputed_features: list[str] = Field(default_factory=list)
+    recommendation_id: int | None = None
+    additional_features: dict = Field(default_factory=dict)
+
+
+class StoredStateOut(StateOut):
+    """One owned stored state for the FR-01 state picker."""
+
+    patient_id: int
+    full_name: str | None = None
+    source_id: str | None = None
+    additional_features: dict = Field(default_factory=dict)
+
+
+class StoredStateListResponse(BaseModel):
+    states: list[StoredStateOut]
 
 
 class RecommendationSummary(BaseModel):
@@ -608,6 +626,33 @@ class SimulationOut(BaseModel):
         "Model-based simulation, not a clinical prediction of this patient's course."
     )
     steps: list[SimulationStepOut] = Field(default_factory=list)
+
+
+class SimulationSummary(BaseModel):
+    simulation_id: int
+    state_id: int
+    steps_requested: int
+    model_version: str
+    transition_version: str
+    status: Literal["complete", "failed"]
+    created_at: datetime
+
+
+class StateDashboardOut(BaseModel):
+    """Everything bound to one selected stored state (FR-29–FR-30).
+
+    An owned state without a recommendation returns ``recommendation: null``
+    and empty ``simulations`` / ``trajectory`` collections so the UI can offer
+    "generate a recommendation" instead of showing another state's results.
+    """
+
+    state: StateOut
+    patient: PatientOut
+    history: list[StateOut] = Field(default_factory=list)
+    recommendation: RecommendationOut | None = None
+    simulations: list[SimulationSummary] = Field(default_factory=list)
+    latest_simulation: SimulationOut | None = None
+    trajectory: list[SimulationStepOut] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

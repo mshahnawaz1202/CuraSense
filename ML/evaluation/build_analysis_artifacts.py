@@ -532,15 +532,13 @@ def evaluate(bundle, torch, splits: dict, frame: pd.DataFrame) -> dict:
         weights = probs / mu_observed
         return float(np.sum(weights * rewards) / np.sum(weights))
 
-    safety["value_without_filter"] = round(policy_value(greedy), 6)
-    safety["value_with_filter"] = round(policy_value(safe_greedy), 6)
     safety = {
         "max_level_jump": 2,
         "baseline": "previous action in the same test stay (first hour uses its own action)",
         "flagged_fraction": round(float(np.mean(~safety_mask)), 6),
         "replaced_fraction": round(float(replaced / len(greedy)), 6),
-        "value_without_filter": None,
-        "value_with_filter": None,
+        "value_without_filter": round(policy_value(greedy), 6),
+        "value_with_filter": round(policy_value(safe_greedy), 6),
         "n": int(len(greedy)),
         "note": "Level-jump discontinuity check applied to the greedy action.",
     }

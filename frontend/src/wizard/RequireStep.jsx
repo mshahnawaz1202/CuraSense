@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Sparkles, UserPlus } from "lucide-react";
+import { ClipboardList, Loader2, Sparkles, UserPlus } from "lucide-react";
 import { useWizard } from "./WizardContext";
 import WizardLayout from "./WizardLayout";
 
@@ -17,6 +17,61 @@ export default function RequireStep({ step, title, icon, children }) {
   const navigate = useNavigate();
 
   if (wizard.isReady(step)) return children;
+
+  // FR-30: a stored state without a recommendation prompts the clinician to
+  // request one first, bound to that exact state (no new state is inserted).
+  if (wizard.stateId !== null && !wizard.recommendation) {
+    return (
+      <WizardLayout
+        icon={ClipboardList}
+        title={title}
+        subtitle="This stored state has no recommendation yet."
+      >
+        <div className="card state-prompt">
+          <span className="state-prompt-icon" aria-hidden="true">
+            <ClipboardList size={22} />
+          </span>
+          <div>
+            <h2 className="card-title">Request a recommendation first</h2>
+            <p className="state-prompt-text">
+              State #{wizard.stateId} is stored, but no recommendation has been
+              generated for it. Requesting one analyses these exact stored
+              values and unlocks the safety check, confidence score,
+              explanation, ranked alternatives and simulation.
+            </p>
+            {wizard.generateError && (
+              <p className="inline-error" role="alert">
+                {wizard.generateError}
+              </p>
+            )}
+            <div className="state-prompt-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={wizard.generateForState}
+                disabled={wizard.generating}
+              >
+                {wizard.generating ? (
+                  <Loader2 size={15} className="spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles size={15} aria-hidden="true" />
+                )}
+                {wizard.generating
+                  ? "Generating recommendation…"
+                  : "Generate recommendation"}
+              </button>
+              <Link className="btn btn-secondary" to="/dashboard">
+                Back to Dashboard
+              </Link>
+            </div>
+            <p className="footnote">
+              No new patient state is inserted for this request.
+            </p>
+          </div>
+        </div>
+      </WizardLayout>
+    );
+  }
 
   const hasPatient = Boolean(
     wizard.patient ||

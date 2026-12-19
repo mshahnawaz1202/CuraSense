@@ -5,8 +5,11 @@ Clinical decision-support system for a Final Year Project (FAST-NUCES, 2026).
 It does NOT administer treatment, interact with real patients, or replace
 physicians.
 
-Phase 8 scope: exactly two endpoints (docs/5. API.md §4). No safety, confidence,
-explanation, counterfactual or simulation logic is implemented yet.
+Runtime scope: patient state entry and stored-state selection (FR-01–FR-06),
+the frozen LSTM + offline DRL recommendation with persisted safety, confidence
+/OOD, grouped SHAP, ranked alternatives and multi-step simulation
+(FR-07–FR-27), dashboard reads and offline evaluation retrieval
+(FR-28–FR-42), and authenticated clinician sessions (FR-43–FR-48).
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ from .auth_routes import router as auth_router
 from .dashboard_routes import router as dashboard_router
 from .db import get_connection, load_env
 from .features import FEATURE_COLUMNS
-from .patients_routes import router as patients_router
+from .patients_routes import router as patients_router, states_router
 from .security import current_clinician
 from .simulation_routes import router as simulation_router
 from .schemas import (
@@ -80,6 +83,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(dashboard_router)
 app.include_router(patients_router)
+app.include_router(states_router)
 app.include_router(analysis_router)
 app.include_router(simulation_router)
 
@@ -145,7 +149,7 @@ def health_check():
     return {
         "status": "ok",
         "project": "CuraSense",
-        "phase": 8,
+        "phase": 100,
         "model_artifact": model_service.artifact_version(),
         "analysis_ready": analysis_ready,
         "analysis_error": analysis_error,

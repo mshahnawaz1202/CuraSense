@@ -5,8 +5,9 @@ Hashing uses the ``bcrypt`` library directly rather than passlib: passlib 1.7.4
 is unmaintained and raises ``ValueError`` against bcrypt >= 5 (its self-test
 hashes a >72-byte probe string). Same algorithm and cost, one less wrapper.
 
-Tokens are stateless HS256 JWTs — there is no server-side session store, so
-logout is a client-side token discard (see ``auth_routes.logout``).
+Tokens are signed HS256 JWTs carrying a server-side session id (``sid``).
+``sessions.py`` verifies revocation and inactivity expiry on every protected
+request; logout revokes the session row (FR-48, NFR-24).
 """
 
 from __future__ import annotations

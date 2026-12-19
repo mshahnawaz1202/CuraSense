@@ -100,3 +100,37 @@ export function sepsisClockFromDraft(draft) {
     draft.hours_post_triage || "—"
   } post-triage`;
 }
+
+// Provenance shown beside stored states (FR-01). Never guesses a source:
+// unknown/absent values are displayed as such.
+export function isMimicSource(sourceId) {
+  return Boolean(sourceId && /^mimic/i.test(String(sourceId)));
+}
+
+export function sourceLabel(sourceId) {
+  if (!sourceId) return "Source not recorded";
+  if (isMimicSource(sourceId)) return "MIMIC-IV derived";
+  if (String(sourceId).startsWith("manual")) return "Manual entry";
+  return String(sourceId);
+}
+
+// De-identified dataset identifiers shown beside a MIMIC-derived state.
+export function mimicProvenance(sourceId, context) {
+  if (!isMimicSource(sourceId) || !context) return null;
+  const parts = [];
+  if (context.subject_id != null) parts.push(`subject ${context.subject_id}`);
+  if (context.hadm_id != null) parts.push(`admission ${context.hadm_id}`);
+  if (context.stay_id != null) parts.push(`stay ${context.stay_id}`);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+export function imputedFeatures(state) {
+  if (Array.isArray(state?.imputed_features) && state.imputed_features.length) {
+    return state.imputed_features;
+  }
+  const observed = state?.observed_features;
+  if (!observed || typeof observed !== "object") return [];
+  return Object.entries(observed)
+    .filter(([, present]) => present === false)
+    .map(([name]) => name);
+}

@@ -261,17 +261,10 @@ function RecommendationBody() {
                   ? `Raw decisiveness is ${confidence.label} after the OOD penalty, but this state is outside the training distribution: the score is not a calibrated probability and is not reliable here. Treat the recommendation with caution.`
                   : confidence.title}
               </p>
-              <div className="badge-row">
-                <span className="badge badge--neutral">
-                  OOD score {Number(recommendation.ood_score).toFixed(2)}
-                </span>
-                <span className="badge badge--neutral">
-                  threshold {Number(recommendation.ood_threshold).toFixed(2)}
-                </span>
-                {confidence.isOod && (
-                  <span className="badge badge--flag">Out of distribution</span>
-                )}
-              </div>
+              <p className="meta-text">
+                OOD score {Number(recommendation.ood_score).toFixed(2)} ·
+                threshold {Number(recommendation.ood_threshold).toFixed(2)}
+              </p>
               {imputed.length > 0 && (
                 <p className="rec-flag">
                   Imputed at entry: {imputed.join(", ")}. The training rule

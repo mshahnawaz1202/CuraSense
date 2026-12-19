@@ -159,6 +159,14 @@ export function updatePatientStatus(patientId, status, token) {
   });
 }
 
+export function getStateDashboard(stateId, token) {
+  return request(`/dashboard/${stateId}`, { token });
+}
+
+export function getStoredStates(token) {
+  return request("/stored-states", { token });
+}
+
 export function getHealth() {
   return request("/health");
 }

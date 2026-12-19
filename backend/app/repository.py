@@ -138,9 +138,10 @@ def fetch_previous_state_values(
 def fetch_state(cur, state_id: int, clinician_id: int) -> dict[str, Any] | None:
     """Return one stored state owned by ``clinician_id``, or None."""
     cur.execute(
-        f"""
+        """
         SELECT s.state_id, s.patient_id, s."timestamp", s.map_value, s.heart_rate,
-               s.lactate, s.urine_output, s.creatinine, s.observed_features
+               s.lactate, s.urine_output, s.creatinine, s.observed_features,
+               s.additional_features
         FROM patient_state_record s
         JOIN patient p ON p.patient_id = s.patient_id
         WHERE s.state_id = %s AND p.clinician_id = %s
@@ -150,8 +151,21 @@ def fetch_state(cur, state_id: int, clinician_id: int) -> dict[str, Any] | None:
     row = cur.fetchone()
     if row is None:
         return None
-    keys = ("state_id", "patient_id", "timestamp", *FEATURE_COLUMNS, "observed_features")
-    return dict(zip(keys, row))
+    keys = (
+        "state_id",
+        "patient_id",
+        "timestamp",
+        *FEATURE_COLUMNS,
+        "observed_features",
+        "additional_features",
+    )
+    result = dict(zip(keys, row))
+    if isinstance(result.get("additional_features"), str):
+        try:
+            result["additional_features"] = json.loads(result["additional_features"])
+        except ValueError:
+            result["additional_features"] = {}
+    return result
 
 
 def fetch_window(
@@ -334,12 +348,14 @@ def fetch_dashboard_stats(cur, clinician_id: int) -> dict[str, Any]:
 # correct for patients with no states/recommendations yet.
 _PATIENT_SELECT = """
     SELECT p.patient_id,
+           p.source_id,
            p.full_name,
            p.status,
            p.created_at AS patient_created_at,
            s.state_id      AS latest_state_id,
            s."timestamp"   AS latest_state_timestamp,
            s.map_value, s.heart_rate, s.lactate, s.urine_output, s.creatinine,
+           s.observed_features AS latest_state_observed_features,
            ctx.additional_features,
            r.recommendation_id,
            r.recommended_action_id,
@@ -354,7 +370,7 @@ _PATIENT_SELECT = """
     FROM patient p
     LEFT JOIN LATERAL (
         SELECT state_id, "timestamp", map_value, heart_rate, lactate,
-               urine_output, creatinine
+               urine_output, creatinine, observed_features
         FROM patient_state_record
         WHERE patient_id = p.patient_id
         ORDER BY "timestamp" DESC
@@ -415,11 +431,13 @@ def fetch_state_history(
     """Most recent states for one patient, oldest first (chart order)."""
     cur.execute(
         """
-        SELECT state_id, "timestamp", map_value, heart_rate, lactate,
-               urine_output, creatinine
-        FROM patient_state_record
-        WHERE patient_id = %s
-        ORDER BY "timestamp" DESC
+        SELECT s.state_id, s."timestamp", s.map_value, s.heart_rate, s.lactate,
+               s.urine_output, s.creatinine, s.observed_features,
+               s.additional_features, r.recommendation_id
+        FROM patient_state_record s
+        LEFT JOIN treatment_recommendation_record r ON r.state_id = s.state_id
+        WHERE s.patient_id = %s
+        ORDER BY s."timestamp" DESC
         LIMIT %s
         """,
         (patient_id, limit),
@@ -427,6 +445,28 @@ def fetch_state_history(
     rows = _fetch_dicts(cur)
     rows.reverse()
     return rows
+
+
+def list_stored_states(
+    cur, clinician_id: int, limit: int = 500
+) -> list[dict[str, Any]]:
+    """Stored states owned by one clinician, newest first (FR-01 picker)."""
+    cur.execute(
+        """
+        SELECT s.state_id, s.patient_id, p.full_name, p.source_id,
+               s."timestamp", s.map_value, s.heart_rate, s.lactate,
+               s.urine_output, s.creatinine, s.observed_features,
+               s.additional_features, r.recommendation_id
+        FROM patient_state_record s
+        JOIN patient p ON p.patient_id = s.patient_id
+        LEFT JOIN treatment_recommendation_record r ON r.state_id = s.state_id
+        WHERE p.clinician_id = %s
+        ORDER BY s."timestamp" DESC, s.state_id DESC
+        LIMIT %s
+        """,
+        (clinician_id, limit),
+    )
+    return _fetch_dicts(cur)
 
 
 def fetch_previous_recommendation_levels(

@@ -191,10 +191,6 @@ export default function Profile() {
             <div>
               <h2 className="profile-name">{displayName(clinician)}</h2>
               <p className="profile-role">Clinician account</p>
-              <span className="badge badge--safe">
-                <ShieldCheck size={12} aria-hidden="true" />
-                Verified session
-              </span>
             </div>
           </div>
 

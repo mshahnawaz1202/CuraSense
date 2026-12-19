@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         section("0. Authentication")
         status, body = call(args.base_url, "GET", "/health")
         equal(status, 200, "GET /health → 200")
-        equal(body.get("phase"), 8, "health reports phase 8")
+        equal(body.get("phase"), 100, "health reports phase 100")
 
         status, body = call(
             args.base_url,
