@@ -283,6 +283,7 @@ def load(
                 "outcome."
             ),
             "alternatives": alternatives,
+            "created_at": recommendation_row.get("created_at"),
         }
     return data
 

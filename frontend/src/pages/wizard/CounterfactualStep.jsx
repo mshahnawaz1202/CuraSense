@@ -54,6 +54,49 @@ function CounterfactualBody() {
         </>
       }
     >
+      {selected && (
+        <section className="recommend-card" aria-label="Selected action">
+          <div className="recommend-main">
+            <span className="recommend-check" aria-hidden="true">
+              <CircleCheck size={19} />
+            </span>
+            <div className="recommend-copy">
+              <span className="recommend-eyebrow">
+                {recommendation.was_replaced
+                  ? "Selected (after safety rule)"
+                  : "Selected"}
+              </span>
+              <span className="recommend-action">{selected.label}</span>
+            </div>
+          </div>
+
+          <div className="recommend-metric">
+            <span className="dose-label">IV fluid</span>
+            <span className="level-pill level-pill--iv">
+              Level {selected.iv}
+            </span>
+          </div>
+
+          <div className="recommend-metric">
+            <span className="dose-label">Vasopressor</span>
+            <span className="level-pill level-pill--vaso">
+              Level {selected.vaso}
+            </span>
+          </div>
+
+          <div className="recommend-value">
+            <span className="dose-label">Policy value</span>
+            <span
+              className={`recommend-value-number${
+                selected.value < 0 ? " recommend-value-number--negative" : ""
+              }`}
+            >
+              {selected.value.toFixed(4)}
+            </span>
+          </div>
+        </section>
+      )}
+
       <section className="card card--soft">
         <div className="card-head">
           <div>
@@ -63,51 +106,7 @@ function CounterfactualBody() {
               ordered by estimated policy value.
             </p>
           </div>
-          <span className="badge badge--neutral">{actions.length} actions</span>
         </div>
-
-        {selected && (
-          <section className="recommend-card" aria-label="Selected action">
-            <div className="recommend-main">
-              <span className="recommend-check" aria-hidden="true">
-                <CircleCheck size={19} />
-              </span>
-              <div className="recommend-copy">
-                <span className="recommend-eyebrow">
-                  {recommendation.was_replaced
-                    ? "Selected (after safety rule)"
-                    : "Selected"}
-                </span>
-                <span className="recommend-action">{selected.label}</span>
-              </div>
-            </div>
-
-            <div className="recommend-metric">
-              <span className="dose-label">IV fluid</span>
-              <span className="level-pill level-pill--iv">
-                Level {selected.iv}
-              </span>
-            </div>
-
-            <div className="recommend-metric">
-              <span className="dose-label">Vasopressor</span>
-              <span className="level-pill level-pill--vaso">
-                Level {selected.vaso}
-              </span>
-            </div>
-
-            <div className="recommend-value">
-              <span className="dose-label">Policy value</span>
-              <span
-                className={`recommend-value-number${
-                  selected.value < 0 ? " recommend-value-number--negative" : ""
-                }`}
-              >
-                {selected.value.toFixed(4)}
-              </span>
-            </div>
-          </section>
-        )}
 
         {recommendation.was_replaced && (
           <p className="inline-note">

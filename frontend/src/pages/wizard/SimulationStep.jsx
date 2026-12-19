@@ -306,7 +306,6 @@ function SimulationBody() {
               Choose a horizon, then run or reload the stored forecast.
             </p>
           </div>
-          <span className="tag">Model-based</span>
         </div>
 
         <div className="sim-controls">
@@ -365,10 +364,10 @@ function SimulationBody() {
               >
                 {simulation.status}
               </span>
-              <span className="badge badge--neutral">
+              <span className="meta-text">
                 {simulation.steps.length} hours
               </span>
-              <span className="badge badge--neutral">
+              <span className="meta-text">
                 Run {simulation.simulation_id}
               </span>
             </div>
@@ -417,7 +416,7 @@ function SimulationBody() {
 
             <figure
               className="sim-chart"
-              style={{ marginBottom: 8, padding: "16px 18px 10px" }}
+              style={{ marginBottom: 8 }}
             >
               <div style={{ width: "100%", height: 320 }}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -533,9 +532,19 @@ function SimulationBody() {
             </span>
             <h3 className="preview-title">No stored rollout yet</h3>
             <p className="preview-text">
-              Choose a horizon and run the simulation. The run is saved, so
-              returning to this screen reloads the same rollout.
+              No trajectory is stored for this state yet. Choose a horizon and
+              run the simulation. The run is saved, so returning to this screen
+              reloads the same rollout.
             </p>
+            <button
+              type="button"
+              className="btn btn-primary preview-action"
+              onClick={runSimulation}
+              disabled={loading || !effectiveStateId}
+            >
+              <Play size={15} aria-hidden="true" />
+              Run simulation
+            </button>
           </div>
         )}
       </section>
@@ -557,10 +566,10 @@ function SimulationBody() {
           {simulation && (
             <div className="tech-section">
               <div className="sim-meta">
-                <span className="badge badge--neutral">
+                <span className="meta-text">
                   Model {simulation.model_version}
                 </span>
-                <span className="badge badge--neutral">
+                <span className="meta-text">
                   Transition {simulation.transition_version}
                 </span>
               </div>
@@ -609,19 +618,10 @@ function SimulationBody() {
             {evaluation ? (
               <>
                 <div className="sim-meta">
-                  <span
-                    className={`badge ${
-                      evaluation.status === "complete"
-                        ? "badge--safe"
-                        : "badge--flag"
-                    }`}
-                  >
-                    {evaluation.status.replace("_", " ")}
-                  </span>
-                  <span className="badge badge--neutral">
+                  <span className="meta-text">
                     Split {evaluation.split_id}
                   </span>
-                  <span className="badge badge--neutral">
+                  <span className="meta-text">
                     Evaluator {evaluation.evaluator_version}
                   </span>
                 </div>

@@ -43,6 +43,9 @@ export default function WizardProvider({ children }) {
   const [pending, setPending] = useState(null); // { stateId, signature }
   const [recommendation, setRecommendation] = useState(null);
   const [history, setHistory] = useState([]);
+  const [states, setStates] = useState([]);
+  const [dashboard, setDashboard] = useState(null);
+  const [stateLoading, setStateLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -59,6 +62,9 @@ export default function WizardProvider({ children }) {
     setPending(null);
     setRecommendation(null);
     setHistory([]);
+    setStates([]);
+    setDashboard(null);
+    setStateLoading(false);
     setDetailError(null);
     setGenerating(false);
     setGenerateError(null);
@@ -78,6 +84,9 @@ export default function WizardProvider({ children }) {
     setPending(null);
     setRecommendation(null);
     setHistory([]);
+    setStates([]);
+    setDashboard(null);
+    setStateLoading(false);
     setDetailError(null);
     setGenerating(false);
     setGenerateError(null);
@@ -93,8 +102,131 @@ export default function WizardProvider({ children }) {
     setBaselineSignature(draftSignature(prefill));
     setRecommendation(detail.latest_recommendation ?? null);
     setHistory(detail.history ?? []);
+    setStates(detail.history ?? []);
+    if (detail.latest_state?.state_id != null) {
+      setStateId(detail.latest_state.state_id);
+    }
+    setDashboard(null);
     setDetailError(null);
   }, []);
+
+  const loadStoredStates = useCallback(async () => {
+    const token = loadSession()?.token;
+    if (!token) {
+      clearSession();
+      navigate("/login", {
+        replace: true,
+        state: { from: "/dashboard", expired: true },
+      });
+      return [];
+    }
+    try {
+      const data = await api.getStoredStates(token);
+      const next = data.states ?? [];
+      setStates(next);
+      return next;
+    } catch (error) {
+      if (error.status === 401) {
+        clearSession();
+        navigate("/login", { replace: true, state: { expired: true } });
+        return [];
+      }
+      setDetailError(api.errorText(error));
+      return [];
+    }
+  }, [navigate]);
+
+  // Bind every wizard panel to one stored state (FR-29–FR-30). Results from
+  // the previously selected state are cleared before the fetch so another
+  // state's recommendation can never be painted while loading.
+  const selectState = useCallback(
+    async (nextStateId) => {
+      const token = loadSession()?.token;
+      if (!token) {
+        clearSession();
+        navigate("/login", {
+          replace: true,
+          state: { from: "/dashboard", expired: true },
+        });
+        return null;
+      }
+      setStateLoading(true);
+      setDetailError(null);
+      setGenerateError(null);
+      setRecommendation(null);
+      setDashboard(null);
+      setPending(null);
+      setStateId(nextStateId);
+      try {
+        const data = await api.getStateDashboard(nextStateId, token);
+        setPatient(data.patient);
+        setPatientId(data.patient.patient_id);
+        const prefill = prefillDraft({
+          patient: data.patient,
+          latest_state: data.state,
+        });
+        setDraft(prefill);
+        setBaselineSignature(draftSignature(prefill));
+        setMode("existing");
+        setHistory(data.history ?? []);
+        setDashboard(data);
+        setStateId(data.state.state_id);
+        setRecommendation(data.recommendation ?? null);
+        if (data.recommendation) {
+          setCompleted([1, 2, 3, 4, 5, 6]);
+        } else {
+          setCompleted([1, 2]);
+        }
+        return data;
+      } catch (error) {
+        setRecommendation(null);
+        setStateId(null);
+        if (error.status === 401) {
+          clearSession();
+          navigate("/login", { replace: true, state: { expired: true } });
+          return null;
+        }
+        setDetailError(api.errorText(error));
+        return null;
+      } finally {
+        setStateLoading(false);
+      }
+    },
+    [navigate],
+  );
+
+  // Generate a recommendation for an already-stored state without inserting
+  // another patient state (used by the unassessed-state prompt).
+  const generateForState = useCallback(async () => {
+    const token = loadSession()?.token;
+    if (stateId === null || !token) return false;
+    setGenerating(true);
+    setGenerateError(null);
+    try {
+      const created = await api.createRecommendation(stateId, token);
+      setRecommendation(created);
+      setCompleted([1, 2, 3, 4, 5, 6]);
+      try {
+        const data = await api.getStateDashboard(stateId, token);
+        setDashboard(data);
+        setHistory(data.history ?? []);
+        if (data.recommendation) setRecommendation(data.recommendation);
+      } catch {
+        // The created recommendation is still valid if the refresh fails.
+      }
+      return true;
+    } catch (error) {
+      if (error.status === 401) {
+        clearSession();
+        navigate("/login", { replace: true, state: { expired: true } });
+        return false;
+      }
+      setGenerateError(api.errorText(error));
+      return false;
+    } finally {
+      setGenerating(false);
+    }
+  }, [navigate, stateId]);
 
   const setField = useCallback((name, value) => {
     setDraft((previous) => ({ ...previous, [name]: value }));
@@ -325,6 +457,9 @@ export default function WizardProvider({ children }) {
       stateId,
       recommendation,
       history,
+      states,
+      dashboard,
+      stateLoading,
       detailError,
       refreshing,
       generating,
@@ -332,6 +467,9 @@ export default function WizardProvider({ children }) {
       beginNew,
       startExisting,
       hydrate,
+      loadStoredStates,
+      selectState,
+      generateForState,
       setField,
       completeStep,
       reset,
@@ -352,6 +490,9 @@ export default function WizardProvider({ children }) {
       stateId,
       recommendation,
       history,
+      states,
+      dashboard,
+      stateLoading,
       detailError,
       refreshing,
       generating,
@@ -359,6 +500,9 @@ export default function WizardProvider({ children }) {
       beginNew,
       startExisting,
       hydrate,
+      loadStoredStates,
+      selectState,
+      generateForState,
       setField,
       completeStep,
       reset,

@@ -182,7 +182,6 @@ function ExplanationBody() {
             marginBottom: 16,
             padding: "22px 24px",
             borderColor: `color-mix(in srgb, ${driverColor} 22%, transparent)`,
-            background: `linear-gradient(135deg, ${driverSupports ? "rgba(15,122,109,0.055)" : "rgba(201,138,44,0.065)"} 0%, #fbfcfd 62%)`,
           }}
         >
           <div
@@ -341,7 +340,6 @@ function ExplanationBody() {
               value up or down.
             </p>
           </div>
-          <span className="tag">Feature breakdown</span>
         </div>
 
         {explanation ? (

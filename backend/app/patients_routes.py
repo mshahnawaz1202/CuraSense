@@ -1,8 +1,7 @@
 """Patient list and detail for the dashboard and per-patient wizard.
 
-These routes are authenticated (clinician bearer token) because they expose the
-cohort; the two model-facing endpoints (`POST /patient-states`,
-`POST /recommendations`) remain unauthenticated as documented in docs/11.
+All routes here require an authenticated clinician (bearer session token);
+model-facing routes are also authenticated and ownership-scoped.
 """
 
 from __future__ import annotations
@@ -14,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from . import analysis_repository, analysis_service, repository, safety
 from .db import get_connection
+from .features import FEATURE_COLUMNS
 from .schemas import (
     PatientDetailResponse,
     PatientListItem,
@@ -24,10 +24,43 @@ from .schemas import (
     RecommendationOut,
     RecommendationSummary,
     StateOut,
+    StoredStateListResponse,
+    StoredStateOut,
 )
 from .security import current_clinician
 
 router = APIRouter(prefix="/patients", tags=["patients"])
+states_router = APIRouter(tags=["patients"])
+
+
+def imputed_from_observed(observed: dict[str, bool] | None) -> list[str]:
+    """Feature names recorded as missing/imputed at state entry (FR-04)."""
+    if not observed:
+        return []
+    return [
+        name for name in FEATURE_COLUMNS if observed.get(name) is False
+    ]
+
+
+def state_out_from_dict(row: dict[str, Any]) -> StateOut:
+    observed = row.get("observed_features") or None
+    return StateOut(
+        state_id=int(row["state_id"]),
+        timestamp=row["timestamp"],
+        map_value=float(row["map_value"]),
+        heart_rate=float(row["heart_rate"]),
+        lactate=float(row["lactate"]),
+        urine_output=float(row["urine_output"]),
+        creatinine=float(row["creatinine"]),
+        observed_features=observed,
+        imputed_features=imputed_from_observed(observed),
+        recommendation_id=(
+            int(row["recommendation_id"])
+            if row.get("recommendation_id") is not None
+            else None
+        ),
+        additional_features=row.get("additional_features") or {},
+    )
 
 
 def _patient_out(row: dict[str, Any]) -> PatientOut:
@@ -44,12 +77,14 @@ def _patient_out(row: dict[str, Any]) -> PatientOut:
         hours_post_triage=context.get("hours_post_triage"),
         status=row.get("status") or "Stable",
         created_at=row["patient_created_at"],
+        source_id=row.get("source_id"),
     )
 
 
 def _state_out(row: dict[str, Any]) -> StateOut | None:
     if row.get("latest_state_id") is None:
         return None
+    observed = row.get("latest_state_observed_features") or None
     return StateOut(
         state_id=int(row["latest_state_id"]),
         timestamp=row["latest_state_timestamp"],
@@ -58,6 +93,14 @@ def _state_out(row: dict[str, Any]) -> StateOut | None:
         lactate=float(row["lactate"]),
         urine_output=float(row["urine_output"]),
         creatinine=float(row["creatinine"]),
+        observed_features=observed,
+        imputed_features=imputed_from_observed(observed),
+        recommendation_id=(
+            int(row["recommendation_id"])
+            if row.get("recommendation_id") is not None
+            else None
+        ),
+        additional_features=row.get("additional_features") or {},
     )
 
 
@@ -236,5 +279,34 @@ def get_patient(
         patient=_patient_out(row),
         latest_state=_state_out(row),
         latest_recommendation=recommendation,
-        history=[StateOut(**state) for state in history],
+        history=[state_out_from_dict(state) for state in history],
+    )
+
+
+@states_router.get("/stored-states", response_model=StoredStateListResponse)
+def list_stored_states(
+    clinician: dict = Depends(current_clinician),
+) -> StoredStateListResponse:
+    """Every stored patient state owned by the clinician (FR-01 selection).
+
+    Includes provenance (``source_id`` and ``additional_features``), the
+    observation/imputation flags and whether a recommendation is already
+    stored, so the UI can select a MIMIC-derived state or switch between
+    assessed and unassessed states of the same patient.
+    """
+    clinician_id = int(clinician["sub"])
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            rows = repository.list_stored_states(cur, clinician_id)
+    return StoredStateListResponse(
+        states=[
+            StoredStateOut(
+                **state_out_from_dict(row).model_dump(),
+                patient_id=int(row["patient_id"]),
+                full_name=row.get("full_name"),
+                source_id=row.get("source_id"),
+                additional_features=row.get("additional_features") or {},
+            )
+            for row in rows
+        ]
     )

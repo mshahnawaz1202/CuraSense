@@ -457,6 +457,35 @@ def fetch_simulation_for_state(
     return dict(zip(keys, row))
 
 
+def fetch_all_simulations_for_state(
+    cur, state_id: int, clinician_id: int
+) -> list[dict[str, Any]]:
+    """Every stored simulation run for one owned state, newest first."""
+    cur.execute(
+        """
+        SELECT r.simulation_id, r.state_id, r.steps_requested, r.model_version,
+               r.transition_version, r.status, r.error, r.created_at
+        FROM simulation_run r
+        JOIN patient_state_record s ON s.state_id = r.state_id
+        JOIN patient p ON p.patient_id = s.patient_id
+        WHERE r.state_id = %s AND p.clinician_id = %s
+        ORDER BY r.created_at DESC, r.simulation_id DESC
+        """,
+        (state_id, clinician_id),
+    )
+    keys = (
+        "simulation_id",
+        "state_id",
+        "steps_requested",
+        "model_version",
+        "transition_version",
+        "status",
+        "error",
+        "created_at",
+    )
+    return [dict(zip(keys, row)) for row in cur.fetchall()]
+
+
 def fetch_simulation_steps(cur, simulation_id: int) -> list[dict[str, Any]]:
     cur.execute(
         """
