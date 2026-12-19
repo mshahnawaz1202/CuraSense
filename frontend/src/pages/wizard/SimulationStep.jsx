@@ -31,52 +31,42 @@ const STEP_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 12];
 const TEAL = "#0F7A6D";
 const AMBER = "#C98A2C";
 const BLUE = "#2563EB";
-const VIOLET = "#6D5BD0";
+const CORAL = "#D64550";
 const SLATE = "#4C5B74";
 const BORDER = "#1A2233";
 
-// Each series is min-max normalized to 0-100% across the visible horizon so
-// four vitals with different units share one timeline.
-// Distinct color + dash pattern per measurement so overlapping normalized
-// trajectories stay readable on the single combined chart.
+// Each vital is plotted with its own units and a clearly distinct color, so
+// measurements such as heart rate and urine output can never be confused even
+// when they move in the same direction.
 const SERIES = [
-  { key: "map", rawKey: "mapValue", label: "MAP", unit: "mmHg", color: TEAL, dash: undefined },
-  { key: "hr", rawKey: "hrValue", label: "Heart Rate", unit: "bpm", color: BLUE, dash: "7 4" },
-  { key: "lactate", rawKey: "lactateValue", label: "Lactate", unit: "mmol/L", color: AMBER, dash: "2 4" },
-  { key: "urine", rawKey: "urineValue", label: "Urine Output", unit: "mL/hr", color: VIOLET, dash: "10 3 2 3" },
+  { key: "map", rawKey: "mapValue", label: "MAP", unit: "mmHg", digits: 1, color: TEAL },
+  { key: "hr", rawKey: "hrValue", label: "Heart Rate", unit: "bpm", digits: 1, color: CORAL },
+  { key: "lactate", rawKey: "lactateValue", label: "Lactate", unit: "mmol/L", digits: 2, color: AMBER },
+  { key: "urine", rawKey: "urineValue", label: "Urine Output", unit: "mL/hr", digits: 1, color: BLUE },
 ];
 
 function metric(value, digits = 2) {
-  return typeof value === "number" ? value.toFixed(digits) : "\u2014";
+  return typeof value === "number" && Number.isFinite(value)
+    ? value.toFixed(digits)
+    : "\u2014";
 }
 
 function stepIsFlagged(step) {
   return step.safety_status === "flagged" || Boolean(step.is_ood);
 }
 
-function SimTooltip({ active, payload }) {
+function MetricTooltip({ active, payload, series }) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
-  const flagged = row.safety_status === "flagged";
   return (
     <div className="sim-tooltip">
       <div className="sim-tooltip-head">Hour +{row.step_number}</div>
       <ul>
         <li>
-          <span>MAP</span>
-          <strong>{metric(row.mapValue, 1)} mmHg</strong>
-        </li>
-        <li>
-          <span>Heart rate</span>
-          <strong>{metric(row.hrValue, 1)} bpm</strong>
-        </li>
-        <li>
-          <span>Lactate</span>
-          <strong>{metric(row.lactateValue, 2)} mmol/L</strong>
-        </li>
-        <li>
-          <span>Urine output</span>
-          <strong>{metric(row.urineValue, 1)} mL/hr</strong>
+          <span>{series.label}</span>
+          <strong>
+            {metric(Number(payload[0].value), series.digits)} {series.unit}
+          </strong>
         </li>
       </ul>
       <div className="sim-tooltip-foot">
@@ -84,8 +74,12 @@ function SimTooltip({ active, payload }) {
           {row.action_label} &middot; IV {row.iv_fluid_level} &middot; Vaso{" "}
           {row.vasopressor_level}
         </span>
-        <span className={flagged ? "sim-tooltip-flag" : "sim-tooltip-safe"}>
-          {flagged
+        <span
+          className={
+            stepIsFlagged(row) ? "sim-tooltip-flag" : "sim-tooltip-safe"
+          }
+        >
+          {row.safety_status === "flagged"
             ? "Safety flagged"
             : row.is_ood
               ? "OOD"
@@ -96,6 +90,17 @@ function SimTooltip({ active, payload }) {
       </div>
     </div>
   );
+}
+
+function seriesDomain(rows, rawKey) {
+  const values = rows
+    .map((row) => Number(row[rawKey]))
+    .filter((value) => Number.isFinite(value));
+  if (values.length === 0) return [0, 1];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || Math.max(Math.abs(max) * 0.1, 1);
+  return [min - span * 0.18, max + span * 0.18];
 }
 
 function TreatmentTimeline({ steps }) {
@@ -247,29 +252,15 @@ function SimulationBody() {
     lactateValue: Number(step.lactate),
     urineValue: Number(step.urine_output),
   }));
-
-  function normalize(rawKey) {
-    const values = rawRows.map((row) => row[rawKey]);
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    return rawRows.map((row) =>
-      max === min ? 50 : ((row[rawKey] - min) / (max - min)) * 100,
-    );
-  }
-
-  const normalized = {};
-  for (const series of SERIES) {
-    normalized[series.key] = normalize(series.rawKey);
-  }
-  const chartData = rawRows.map((row, index) => ({
-    ...row,
-    hour: `+${row.step_number}h`,
-    map: normalized.map[index],
-    hr: normalized.hr[index],
-    lactate: normalized.lactate[index],
-    urine: normalized.urine[index],
-  }));
-  const lastStep = chartData[chartData.length - 1] ?? null;
+  const lastStep = rawRows[rawRows.length - 1] ?? null;
+  const stepNumbers = rawRows.map((row) => row.step_number);
+  const xDomain =
+    stepNumbers.length > 0
+      ? [
+          Math.min(...stepNumbers) - 0.5,
+          Math.max(...stepNumbers) + 0.5,
+        ]
+      : [0, 1];
 
   return (
     <WizardLayout
@@ -372,119 +363,100 @@ function SimulationBody() {
               </span>
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "10px 18px",
-                margin: "2px 0 10px",
-              }}
-              aria-label="Trajectory legend"
-            >
-              {SERIES.map((series) => (
-                <span
-                  key={series.key}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 7,
-                    fontSize: 12,
-                    color: SLATE,
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: 18,
-                      height: 3,
-                      borderRadius: 999,
-                      background: series.color,
-                      display: "inline-block",
-                    }}
-                  />
-                  <span style={{ color: "#121826", fontWeight: 600 }}>
-                    {series.label}
-                  </span>
-                  <span>
-                    {lastStep
-                      ? `${metric(lastStep[series.rawKey], series.key === "lactate" ? 2 : 1)} ${series.unit}`
-                      : series.unit}
-                  </span>
-                </span>
-              ))}
+            <div className="sim-chart-grid">
+              {SERIES.map((series) => {
+                const domain = seriesDomain(rawRows, series.rawKey);
+                return (
+                  <figure className="sim-chart" key={series.key}>
+                    <figcaption className="sim-chart-head">
+                      <span
+                        className="sim-chart-swatch"
+                        style={{ background: series.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="sim-chart-name">{series.label}</span>
+                      <span className="sim-chart-unit">
+                        {lastStep
+                          ? `${metric(Number(lastStep[series.rawKey]), series.digits)} ${series.unit}`
+                          : series.unit}
+                      </span>
+                    </figcaption>
+                    <div className="sim-chart-body">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart
+                          data={rawRows}
+                          margin={{ top: 8, right: 14, bottom: 0, left: -10 }}
+                        >
+                          <CartesianGrid
+                            stroke={BORDER}
+                            strokeOpacity={0.08}
+                            vertical={false}
+                          />
+                          {rawRows
+                            .filter((row) => stepIsFlagged(row))
+                            .map((row) => (
+                              <ReferenceArea
+                                key={`zone-${row.step_number}`}
+                                x1={row.step_number - 0.42}
+                                x2={row.step_number + 0.42}
+                                y1={domain[0]}
+                                y2={domain[1]}
+                                fill={AMBER}
+                                fillOpacity={0.14}
+                                stroke="none"
+                              />
+                            ))}
+                          <XAxis
+                            type="number"
+                            dataKey="step_number"
+                            domain={xDomain}
+                            ticks={stepNumbers}
+                            tickFormatter={(value) => `+${value}h`}
+                            tick={{ fill: SLATE, fontSize: 11 }}
+                            axisLine={{ stroke: BORDER, strokeOpacity: 0.2 }}
+                            tickLine={false}
+                          />
+                          <YAxis
+                            domain={domain}
+                            tick={{ fill: SLATE, fontSize: 11 }}
+                            tickFormatter={(value) =>
+                              metric(Number(value), series.digits)
+                            }
+                            axisLine={false}
+                            tickLine={false}
+                            width={52}
+                          />
+                          <Tooltip
+                            content={<MetricTooltip series={series} />}
+                            cursor={{ stroke: BORDER, strokeOpacity: 0.15 }}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey={series.rawKey}
+                            name={series.label}
+                            stroke={series.color}
+                            strokeWidth={2.6}
+                            dot={{
+                              r: 3,
+                              fill: series.color,
+                              stroke: "#fff",
+                              strokeWidth: 1,
+                            }}
+                            activeDot={{
+                              r: 5,
+                              fill: series.color,
+                              stroke: "#fff",
+                              strokeWidth: 1.5,
+                            }}
+                            isAnimationActive={false}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </figure>
+                );
+              })}
             </div>
-
-            <figure
-              className="sim-chart"
-              style={{ marginBottom: 8 }}
-            >
-              <div style={{ width: "100%", height: 320 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart
-                    data={chartData}
-                    margin={{ top: 12, right: 18, bottom: 4, left: -8 }}
-                  >
-                    <CartesianGrid
-                      stroke={BORDER}
-                      strokeOpacity={0.08}
-                      vertical={false}
-                    />
-                    {chartData.map((row) => (
-                      <ReferenceArea
-                        key={`zone-${row.step_number}`}
-                        x1={row.step_number - 0.42}
-                        x2={row.step_number + 0.42}
-                        y1={0}
-                        y2={100}
-                        fill={stepIsFlagged(row) ? AMBER : TEAL}
-                        fillOpacity={stepIsFlagged(row) ? 0.13 : 0.045}
-                        stroke="none"
-                      />
-                    ))}
-                    <XAxis
-                      type="number"
-                      dataKey="step_number"
-                      domain={[
-                        Math.min(...chartData.map((row) => row.step_number)) - 0.5,
-                        Math.max(...chartData.map((row) => row.step_number)) + 0.5,
-                      ]}
-                      ticks={chartData.map((row) => row.step_number)}
-                      tickFormatter={(value) => `+${value}h`}
-                      tick={{ fill: SLATE, fontSize: 11 }}
-                      axisLine={{ stroke: BORDER, strokeOpacity: 0.2 }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      domain={[0, 100]}
-                      ticks={[0, 25, 50, 75, 100]}
-                      tickFormatter={(value) => `${value}%`}
-                      tick={{ fill: SLATE, fontSize: 11 }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={46}
-                    />
-                    <Tooltip
-                      content={<SimTooltip />}
-                      cursor={{ stroke: BORDER, strokeOpacity: 0.15 }}
-                    />
-                    {SERIES.map((series) => (
-                      <Line
-                        key={series.key}
-                        type="monotone"
-                        dataKey={series.key}
-                        name={series.label}
-                        stroke={series.color}
-                        strokeWidth={2.6}
-                        strokeDasharray={series.dash}
-                        dot={{ r: 3, fill: series.color, stroke: "#fff", strokeWidth: 1 }}
-                        activeDot={{ r: 5, fill: series.color, stroke: "#fff", strokeWidth: 1.5 }}
-                        isAnimationActive={false}
-                      />
-                    ))}
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </figure>
 
             <div className="sim-legend" aria-label="Chart legend">
               <span className="sim-legend-item">
@@ -496,8 +468,8 @@ function SimulationBody() {
                 Safety flagged / OOD hour
               </span>
               <span className="sim-legend-item">
-                Each line is scaled to its own 0&ndash;100% range over the
-                horizon; hover for actual values.
+                Each chart uses its own clinical units; hover for the value at a
+                given hour.
               </span>
             </div>
 
